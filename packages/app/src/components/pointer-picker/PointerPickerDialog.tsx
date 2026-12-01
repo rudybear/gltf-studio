@@ -9,6 +9,12 @@ import {
   materialPropPath,
   nodePropPath,
   nodePropsFor,
+  shapePropsFor,
+  shapePropPath,
+  DOCUMENT_PROPS,
+  documentPropPath,
+  isGatedOut,
+  GATED_21_REASON,
   parsePointerPath,
   MATERIAL_PROPS,
   NOT_INTERPOLATABLE_REASON,
@@ -107,6 +113,7 @@ export function PointerPickerDialog(): JSX.Element | null {
 
   function selectWhole(prop: AnimatablePropertyDef, base: string) {
     if (!prop.wholeSelectable) return;
+    if (isGatedOut(prop, json)) return; // GTF-061: gated 2.1 property in a < 2.1 document.
     if (interpolateOnly && !isInterpolatableType(prop.type)) return;
     setPath(base);
     setType(prop.type);
@@ -154,12 +161,13 @@ export function PointerPickerDialog(): JSX.Element | null {
     if (!matches(prop.label)) return null;
     const isExpanded = !!expanded[prop.key];
     const isSelected = path === base;
-    const blocked = interpolateOnly && !isInterpolatableType(prop.type);
+    const gatedOut = isGatedOut(prop, json);
+    const blocked = (interpolateOnly && !isInterpolatableType(prop.type)) || gatedOut;
     return (
       <div className="pp-prop" key={prop.key}>
         <div
           className={`pp-prop-head${isSelected ? " selected" : ""}${!prop.wholeSelectable || blocked ? " pp-prop-head-unselectable" : ""}`}
-          title={blocked ? NOT_INTERPOLATABLE_REASON : undefined}
+          title={gatedOut ? GATED_21_REASON : blocked ? NOT_INTERPOLATABLE_REASON : prop.readOnly ? "Read-only (get only)" : undefined}
           aria-disabled={blocked || undefined}
           data-disabled={blocked ? "true" : undefined}
           data-testid={`pointer-picker.prop.${prop.key}`}
@@ -220,13 +228,21 @@ export function PointerPickerDialog(): JSX.Element | null {
     if (section === "lights" && selKey !== null) {
       return lightPropsFor(selKey, json).map((prop) => propRow(prop, lightPropPath(selKey, prop.key)));
     }
-    return <div className="pp-empty-hint">Select a node, material, light, or animation on the left.</div>;
+    if (section === "shapes" && selKey !== null) {
+      return shapePropsFor(selKey, json).map((prop) => propRow(prop, shapePropPath(selKey, prop.key)));
+    }
+    if (section === "document") {
+      return DOCUMENT_PROPS.map((prop) => propRow(prop, documentPropPath(prop.key)));
+    }
+    return <div className="pp-empty-hint">Select a node, material, light, shape, or animation on the left.</div>;
   }
 
   const nodeRows = treeRows.filter((r) => r.section === "nodes");
   const materialRows = treeRows.filter((r) => r.section === "materials");
   const lightRows = treeRows.filter((r) => r.section === "lights");
   const animationRows = treeRows.filter((r) => r.section === "animations");
+  const shapeRows = treeRows.filter((r) => r.section === "shapes");
+  const documentRows = treeRows.filter((r) => r.section === "document");
 
   return (
     <div
@@ -258,6 +274,8 @@ export function PointerPickerDialog(): JSX.Element | null {
             {renderTreeSection("Materials", materialRows)}
             {renderTreeSection("Lights", lightRows)}
             {renderTreeSection("Animations", animationRows)}
+            {renderTreeSection("Shapes", shapeRows)}
+            {renderTreeSection("Document", documentRows)}
           </div>
           <div className="pp-props" data-testid="pointer-picker.props">
             {renderProps()}

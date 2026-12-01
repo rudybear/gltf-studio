@@ -16,6 +16,7 @@
 // glTF's full Object Model (no camera/light/KHR_texture_transform families,
 // no KHR_materials_emissive_strength, etc.) — see this module's own "Known
 // gaps" note at the bottom.
+import { isGltf21Active, uniqueIdForPointer } from "@gltf-studio/editor-core";
 import type { GltfJsonShape } from "./gltf-scene.js";
 
 export type PointerValueType = "bool" | "int" | "float" | "float2" | "float3" | "float4";
@@ -34,9 +35,18 @@ export interface AnimatablePropertyDef {
   type: string;
   /** Number of independently-addressable components; 0 = scalar (not expandable, UX-903). */
   comps: number;
+  /**
+   * GTF-060/GTF-061: glTF 2.1 core properties resolve only when `asset.minVersion >= 2.1`; when the
+   * open document is below that the picker shows the row disabled with a tooltip (`gatedReason`).
+   */
+  gated?: "2.1";
+  /** GTF-060: Object Model read-only pointers (lengths) - valid `pointer/get` targets, flagged GV172 for `pointer/set`. */
+  readOnly?: boolean;
   /** Whether the property's OWN row (not a component) is a valid, selectable pointer target — false for weights arrays with >4 targets, which have no KHR_interactivity value-type signature wide enough to address as a whole. */
   wholeSelectable: boolean;
 }
+
+export const GATED_21_REASON = "Needs asset.minVersion >= 2.1 - this document is below 2.1, so the pointer would be invalid (GV170). Export as glTF 2.1 (core) first.";
 
 function scalar(key: string, label: string): AnimatablePropertyDef {
   return { key, label, type: "float", comps: 0, wholeSelectable: true };
@@ -48,18 +58,31 @@ function vec(key: string, label: string, comps: 2 | 3 | 4): AnimatablePropertyDe
 /** `/nodes/{i}/...`'s TRS family — every node has these three (glTF always defaults absent TRS to identity). */
 export const NODE_PROPS: AnimatablePropertyDef[] = [vec("translation", "translation", 3), vec("rotation", "rotation", 4), vec("scale", "scale", 3)];
 
+/** GTF-060: `/nodes/{i}/visible` (bool, gated on minVersion >= 2.1). */
+export const NODE_VISIBLE_PROP: AnimatablePropertyDef = { key: "visible", label: "visible", type: "bool", comps: 0, wholeSelectable: true, gated: "2.1" };
+
+/** GTF-060: `/nodes/{i}/boundingVolume/{translation,rotation,scale}` - structural 2.1 pointers (not minVersion-gated; the node must carry a `boundingVolume`). */
+export const BOUNDING_VOLUME_PROPS: AnimatablePropertyDef[] = [
+  vec("boundingVolume/translation", "boundingVolume/translation", 3),
+  vec("boundingVolume/rotation", "boundingVolume/rotation", 4),
+  vec("boundingVolume/scale", "boundingVolume/scale", 3)
+];
+
 /** `/materials/{i}/...`'s pbrMetallicRoughness + emissive family. */
 export const MATERIAL_PROPS: AnimatablePropertyDef[] = [
   vec("baseColorFactor", "baseColorFactor", 4),
   scalar("metallicFactor", "metallicFactor"),
   scalar("roughnessFactor", "roughnessFactor"),
   vec("emissiveFactor", "emissiveFactor", 3),
-  scalar("alphaCutoff", "alphaCutoff")
+  scalar("alphaCutoff", "alphaCutoff"),
+  // GTF-060: core emissive multiplier, gated on minVersion >= 2.1.
+  { key: "emissiveStrength", label: "emissiveStrength", type: "float", comps: 0, wholeSelectable: true, gated: "2.1" }
 ];
 
 /** Node property list for `nodeIndex`, appending a `weights` row IFF its mesh declares morph targets (UX-903's "float[N]" case). */
 export function nodePropsFor(nodeIndex: number, json: GltfJsonShape | undefined): AnimatablePropertyDef[] {
   const node = json?.nodes?.[nodeIndex];
+  const base21 = node?.boundingVolume !== undefined ? [NODE_VISIBLE_PROP, ...BOUNDING_VOLUME_PROPS] : [NODE_VISIBLE_PROP];
   const meshIndex = node?.mesh;
   const mesh = meshIndex !== undefined ? json?.meshes?.[meshIndex] : undefined;
   const weightCount = (mesh as { weights?: number[] } | undefined)?.weights?.length ?? mesh?.primitives?.[0]?.targets?.length ?? 0;
@@ -71,9 +94,47 @@ export function nodePropsFor(nodeIndex: number, json: GltfJsonShape | undefined)
       comps: weightCount,
       wholeSelectable: weightCount <= 4 // only up to float4 has a real KHR_interactivity signature
     };
-    return [...NODE_PROPS, weights];
+    return [...NODE_PROPS, weights, ...base21];
   }
-  return NODE_PROPS;
+  return [...NODE_PROPS, ...base21];
+}
+
+/** True when `prop` is a gated 2.1 property and `json` is below minVersion 2.1 (shown disabled with `GATED_21_REASON`). */
+export function isGatedOut(prop: AnimatablePropertyDef, json: GltfJsonShape | undefined): boolean {
+  return prop.gated === "2.1" && !isGltf21Active(json);
+}
+
+/** GTF-060: per-shape-type parameter pointers (`/shapes/{i}/{type}/{param}`) - float / float3 per the 2.1 Object Model. */
+export function shapePropsFor(shapeIndex: number, json: GltfJsonShape | undefined): AnimatablePropertyDef[] {
+  const type = json?.shapes?.[shapeIndex]?.type;
+  const f = (p: string) => scalar(`${type}/${p}`, p);
+  switch (type) {
+    case "box":
+      return [vec("box/size", "size", 3)];
+    case "sphere":
+      return [f("radius")];
+    case "capsule":
+    case "cylinder":
+      return [f("height"), f("radiusBottom"), f("radiusTop")];
+    case "plane":
+      return [f("sizeX"), f("sizeZ")];
+    default:
+      return [];
+  }
+}
+
+/** GTF-060: document-level read-only counts. */
+export const DOCUMENT_PROPS: AnimatablePropertyDef[] = [
+  { key: "shapes.length", label: "shapes.length", type: "int", comps: 0, wholeSelectable: true, readOnly: true },
+  { key: "files.length", label: "files.length", type: "int", comps: 0, wholeSelectable: true, readOnly: true },
+  { key: "externalAssets.length", label: "externalAssets.length", type: "int", comps: 0, wholeSelectable: true, readOnly: true }
+];
+
+export function shapePropPath(shapeIndex: number, propKey: string): string {
+  return `/shapes/${shapeIndex}/${propKey}`;
+}
+export function documentPropPath(propKey: string): string {
+  return `/${propKey}`;
 }
 
 export function nodePropPath(nodeIndex: number, propKey: string, compIndex?: number): string {
@@ -157,7 +218,7 @@ export function cameraPropPath(cameraIndex: number, propKey: string): string {
 // hierarchy) / Materials / Lights / Animations.
 // ---------------------------------------------------------------------------
 
-export type PointerTreeSection = "nodes" | "materials" | "lights" | "animations";
+export type PointerTreeSection = "nodes" | "materials" | "lights" | "animations" | "shapes" | "document";
 
 export interface PointerTreeRow {
   section: PointerTreeSection;
@@ -173,11 +234,22 @@ export function buildPointerContentTree(
   json: GltfJsonShape | undefined,
   sceneRows: Array<{ nodeIndex: number; name: string; depth: number; icon: PointerTreeRow["icon"] }>
 ): PointerTreeRow[] {
-  const nodes: PointerTreeRow[] = sceneRows.map((r) => ({ section: "nodes", index: r.nodeIndex, label: r.name, depth: r.depth, icon: r.icon }));
+  // GTF-031: a target with a glTF 2.1 unique ID is labelled `name @uid` (and searchable by it).
+  const uidLabel = (pointer: string): string => {
+    const uid = uniqueIdForPointer(json, pointer);
+    return uid === undefined ? "" : ` @${uid}`;
+  };
+  const nodes: PointerTreeRow[] = sceneRows.map((r) => ({
+    section: "nodes",
+    index: r.nodeIndex,
+    label: `${r.name}${uidLabel(`/nodes/${r.nodeIndex}`)}`,
+    depth: r.depth,
+    icon: r.icon
+  }));
   const materials: PointerTreeRow[] = (json?.materials ?? []).map((m, i) => ({
     section: "materials",
     index: i,
-    label: m.name ?? `Material ${i}`,
+    label: `${m.name ?? `Material ${i}`}${uidLabel(`/materials/${i}`)}`,
     depth: 0,
     icon: "group"
   }));
@@ -199,7 +271,17 @@ export function buildPointerContentTree(
     depth: 0,
     icon: "clip"
   }));
-  return [...nodes, ...materials, ...lights, ...animations];
+  const shapes: PointerTreeRow[] = (json?.shapes ?? []).map((sh, i) => ({
+    section: "shapes",
+    index: i,
+    label: `${sh.name ?? `Shape ${i}`} (${sh.type})${uidLabel(`/shapes/${i}`)}`,
+    depth: 0,
+    icon: "group"
+  }));
+  // `*.length` of an ABSENT array is an invalid pointer (Object Model), so the row exists only for documents with at least one.
+  const hasCountable = json?.shapes !== undefined || json?.files !== undefined || json?.externalAssets !== undefined;
+  const document: PointerTreeRow[] = hasCountable ? [{ section: "document", index: 0, label: "Document counts", depth: 0, icon: "group" }] : [];
+  return [...nodes, ...materials, ...lights, ...animations, ...shapes, ...document];
 }
 
 // ---------------------------------------------------------------------------
@@ -218,7 +300,25 @@ export interface ParsedPointer {
 }
 
 export function parsePointerPath(path: string, json: GltfJsonShape | undefined): ParsedPointer | null {
-  let m = /^\/nodes\/(\d+)\/(translation|rotation|scale|weights)(?:\/(\d+))?$/.exec(path);
+  let m = /^\/nodes\/(\d+)\/(visible|boundingVolume\/translation|boundingVolume\/rotation|boundingVolume\/scale)$/.exec(path);
+  if (m) {
+    const nodeIndex = Number(m[1]);
+    const propKey = m[2]!;
+    const prop = nodePropsFor(nodeIndex, { ...json, nodes: json?.nodes?.map((n, i) => (i === nodeIndex ? { ...n, boundingVolume: n.boundingVolume ?? { shape: 0 } } : n)) })
+      .find((p) => p.key === propKey);
+    return prop ? { section: "nodes", index: nodeIndex, propKey, type: prop.type } : null;
+  }
+  m = /^\/materials\/(\d+)\/emissiveStrength$/.exec(path);
+  if (m) return { section: "materials", index: Number(m[1]), propKey: "emissiveStrength", type: "float" };
+  m = /^\/shapes\/(\d+)\/((?:box|sphere|capsule|cylinder|plane)\/[A-Za-z]+)$/.exec(path);
+  if (m) {
+    const shapeIndex = Number(m[1]);
+    const prop = shapePropsFor(shapeIndex, json).find((p) => p.key === m![2]);
+    return prop ? { section: "shapes", index: shapeIndex, propKey: prop.key, type: prop.type } : null;
+  }
+  m = /^\/(shapes|files|externalAssets)\.length$/.exec(path);
+  if (m) return { section: "document", index: 0, propKey: `${m[1]}.length`, type: "int" };
+  m = /^\/nodes\/(\d+)\/(translation|rotation|scale|weights)(?:\/(\d+))?$/.exec(path);
   if (m) {
     const nodeIndex = Number(m[1]);
     const propKey = m[2]!;

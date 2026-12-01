@@ -84,6 +84,41 @@ export function onStartPointerSetGltfJson(pointer = "/nodes/0/translation", valu
   });
 }
 
+/**
+ * GTF-062/GTF-070: onStart -> pointer/set of a glTF 2.1 core pointer (default `/nodes/0/visible`, bool false) against
+ * a one-node, one-material document whose `asset.minVersion` is configurable (the gating the Object Model pointers depend on).
+ */
+export function onStartPointerSet21GltfJson(opts: { minVersion?: string; pointer?: string; signature?: string; value?: unknown[] } = {}): Record<string, unknown> {
+  const { minVersion, pointer = "/nodes/0/visible", signature = "bool", value = [false] } = opts;
+  return wire({
+    asset: { version: minVersion ? "2.1" : "2.0", ...(minVersion ? { minVersion } : {}) },
+    nodes: [{ name: "target" }],
+    materials: [{ name: "m" }],
+    extensionsUsed: ["KHR_interactivity"],
+    extensions: {
+      KHR_interactivity: {
+        graph: 0,
+        graphs: [
+          {
+            types: [{ signature }],
+            variables: [],
+            declarations: [{ op: "event/onStart" }, { op: "pointer/set" }],
+            nodes: [
+              { declaration: 0, configuration: {}, values: {}, flows: { out: { node: 1, socket: "in" } } },
+              {
+                declaration: 1,
+                configuration: { pointer: { value: [pointer] }, type: { value: [0] } },
+                values: { value: { type: 0, value } },
+                flows: {}
+              }
+            ]
+          }
+        ]
+      }
+    }
+  });
+}
+
 /** onTick -> pointer/set("/nodes/0/translation", float3 [1,2,3]) against a one-node document. Fires on every tick (unlike onStartPointerSetGltfJson's once-only fire). */
 export function onTickPointerSetGltfJson(pointer = "/nodes/0/translation", value: number[] = [1, 2, 3]): Record<string, unknown> {
   return wire({

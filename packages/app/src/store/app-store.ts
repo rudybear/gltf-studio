@@ -43,7 +43,7 @@ import {
   type UsageRef
 } from "@gltf-studio/usage-index";
 import { IndexedDBStorage } from "@gltf-studio/storage";
-import { createPlayController, isInteractivityValidationError, PLAY_GRAPH_INDEX } from "@gltf-studio/play";
+import { collectPointerWarnings, createPlayController, isInteractivityValidationError, PLAY_GRAPH_INDEX } from "@gltf-studio/play";
 import { toPlayBlockedInfo, type PlayBlockedInfo } from "../lib/play-blocked";
 import type { Graph as IrGraph } from "@gltfi/ir";
 import { MockAgentProvider } from "@gltf-studio/agent-mock";
@@ -1697,6 +1697,11 @@ export const useAppStore = create<AppState>((set, get) => {
         log("error", `[play/start] ${err instanceof Error ? err.message : String(err)}`);
         pushToast(`Play failed to start: ${err instanceof Error ? err.message : String(err)}`);
         return;
+      }
+
+      // GTF-062: asset-aware pointer pass (GV170 gated 2.1 pointer below minVersion 2.1, GV171/GV172) - warnings only, never blocking.
+      for (const w of collectPointerWarnings(get().document!.json)) {
+        log(w.severity === "error" ? "error" : "warn", `[play/validation] ${w.code}${w.nodeIndex !== undefined ? ` (node ${w.nodeIndex})` : ""}${w.path ? ` ${w.path}` : ""}: ${w.message}`);
       }
 
       activePlayController = controller;

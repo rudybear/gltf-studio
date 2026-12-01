@@ -13,3 +13,4 @@ export { injectBreakpoints } from "./debug-breakpoints.js";
 export { buildDebugModuleSource } from "./debug-compose.js";
 /** PC-010/specs/ux-debugger.md UX-1505: the graph index a debug-play session's breakpoints are always scoped to (`@gltf-studio/play` only ever resolves `graphs[0]`) — packages/app's `app-store.ts` imports this rather than restating the literal `0`. */
 export { PLAY_GRAPH_INDEX } from "./engine-host.js";
+export { collectPointerWarnings, type PointerWarning } from "./pointer-warnings.js";

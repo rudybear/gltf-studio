@@ -7,7 +7,12 @@ import {
   materialPropPath,
   nodePropPath,
   nodePropsFor,
-  parsePointerPath
+  parsePointerPath,
+  MATERIAL_PROPS,
+  isGatedOut,
+  shapePropsFor,
+  shapePropPath,
+  documentPropPath
 } from "./pointer-vocab";
 import type { GltfJsonShape } from "./gltf-scene";
 
@@ -27,7 +32,7 @@ const JSON_FIXTURE: GltfJsonShape = {
 describe("nodePropsFor (UX-903)", () => {
   it("returns the TRS family for a node without a morph-targeted mesh", () => {
     const props = nodePropsFor(0, JSON_FIXTURE);
-    expect(props.map((p) => p.key)).toEqual(["translation", "rotation", "scale"]);
+    expect(props.map((p) => p.key)).toEqual(["translation", "rotation", "scale", "visible"]); // + the gated glTF 2.1 `visible` (GTF-060)
   });
 
   it("appends a weights row (comps = target count) when the mesh declares morph targets", () => {
@@ -224,5 +229,55 @@ describe("isInterpolatableType (pointer/interpolate picker filter)", () => {
     const { isInterpolatableType } = await import("./pointer-vocab.js");
     for (const t of ["float", "float2", "float3", "float4", "float2x2", "float3x3", "float4x4"]) expect(isInterpolatableType(t)).toBe(true);
     for (const t of ["bool", "int", "ref", "float[3]"]) expect(isInterpolatableType(t)).toBe(false);
+  });
+});
+
+describe("glTF 2.1 pointer vocabulary (GTF-060, GTF-061, GTF-031)", () => {
+  const doc21: GltfJsonShape = {
+    asset: { version: "2.1", minVersion: "2.1" },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: "Box", boundingVolume: { shape: 0 } }],
+    materials: [{ name: "M" }],
+    shapes: [{ type: "box", box: { size: [1, 1, 1] } }, { type: "sphere", sphere: { radius: 1 } }],
+    files: [],
+    uniqueIds: { hero: { pointer: "/nodes/0" } }
+  };
+
+  it("lists visible + bounding-volume TRS for a node carrying a boundingVolume, with their types (GTF-060)", () => {
+    const props = nodePropsFor(0, doc21);
+    expect(props.find((p) => p.key === "visible")).toMatchObject({ type: "bool", gated: "2.1" });
+    expect(props.filter((p) => p.key.startsWith("boundingVolume/")).map((p) => [p.key, p.type])).toEqual([
+      ["boundingVolume/translation", "float3"],
+      ["boundingVolume/rotation", "float4"],
+      ["boundingVolume/scale", "float3"]
+    ]);
+    expect(nodePropsFor(0, { ...doc21, nodes: [{ name: "Plain" }] }).some((p) => p.key.startsWith("boundingVolume/"))).toBe(false);
+  });
+
+  it("gated properties are disabled below minVersion 2.1 and enabled at 2.1 (GTF-061)", () => {
+    const visible = nodePropsFor(0, doc21).find((p) => p.key === "visible")!;
+    const emissive = MATERIAL_PROPS.find((p) => p.key === "emissiveStrength")!;
+    expect(isGatedOut(visible, doc21)).toBe(false);
+    const old: GltfJsonShape = { ...doc21, asset: { version: "2.1" } };
+    expect(isGatedOut(visible, old)).toBe(true);
+    expect(isGatedOut(emissive, old)).toBe(true);
+    expect(isGatedOut(emissive, doc21)).toBe(false);
+    expect(isGatedOut(nodePropsFor(0, doc21).find((p) => p.key === "translation")!, old)).toBe(false);
+  });
+
+  it("shape params per type, document counts, UID-labelled tree rows and reverse parse (GTF-060, GTF-031)", () => {
+    expect(shapePropsFor(0, doc21).map((p) => [p.key, p.type])).toEqual([["box/size", "float3"]]);
+    expect(shapePropsFor(1, doc21).map((p) => [p.key, p.type])).toEqual([["sphere/radius", "float"]]);
+    const tree = buildPointerContentTree(doc21, [{ nodeIndex: 0, name: "Box", depth: 0, icon: "mesh" }]);
+    expect(tree.find((r) => r.section === "nodes")!.label).toBe("Box @hero");
+    expect(tree.filter((r) => r.section === "shapes")).toHaveLength(2);
+    expect(tree.some((r) => r.section === "document")).toBe(true);
+    expect(parsePointerPath("/nodes/0/visible", doc21)).toMatchObject({ section: "nodes", propKey: "visible", type: "bool" });
+    expect(parsePointerPath("/shapes/1/sphere/radius", doc21)).toMatchObject({ section: "shapes", index: 1, type: "float" });
+    expect(parsePointerPath("/shapes.length", doc21)).toMatchObject({ section: "document", type: "int" });
+    expect(parsePointerPath("/materials/0/emissiveStrength", doc21)).toMatchObject({ section: "materials", propKey: "emissiveStrength" });
+    expect(documentPropPath("files.length")).toBe("/files.length");
+    expect(shapePropPath(1, "sphere/radius")).toBe("/shapes/1/sphere/radius");
   });
 });
