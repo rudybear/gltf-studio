@@ -17,6 +17,10 @@ minimumReleaseAgeExclude:
   - '@gltfi/runtime@0.2.1'
   - '@gltfi/runtime@0.2.2'
   - '@gltfi/three-adapter@0.1.0'
+  # TEMPORARY: runtime 0.3.0 / three-adapter 0.2.0 (glTF 2.1) are consumed from vendor/ tarballs
+  # until published; then revert to npm ranges and drop these entries.
+  - '@gltfi/runtime@0.3.0'
+  - '@gltfi/three-adapter@0.2.0'
 
 # Vendored @gltfi/* packages (all except @gltfi/runtime, which now comes from npm) and the
 # three.js render-host adapter are not published to
@@ -37,7 +41,10 @@ overrides:
   # @gltfi/runtime is published to npm (>=0.1.0, self-contained bundle). The vendored
   # three-adapter / parse-ts tarballs still declare the old exact "0.0.1", so this range
   # override pins every transitive occurrence onto the registry release too.
-  "@gltfi/runtime": "^0.2.2"
+  # TEMPORARY until @gltfi/runtime 0.3.0 is published: vendored tarball; then revert to "^0.3.0".
+  "@gltfi/runtime": "file:vendor/gltfi-runtime-0.3.0.tgz"
+  # TEMPORARY until @gltfi/three-adapter 0.2.0 is published: vendored tarball; then revert to "^0.2.0".
+  "@gltfi/three-adapter": "file:vendor/gltfi-three-adapter-0.2.0.tgz"
   "@gltfi/runtime-lib": "file:vendor/gltfi-runtime-lib-0.0.1.tgz"
   # AudioGraphJS (github.com's sibling glTF-audio/AudioGraphJS checkout) is a
   # KHR_audio_graph runtime not published to npm either — vendored the same

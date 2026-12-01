@@ -24,7 +24,7 @@
     "@gltf-studio/editor-core": "workspace:*",
     "@gltf-studio/engine-api": "workspace:*",
     "@gltfi/gltf": "0.0.1",
-    "@gltfi/three-adapter": "^0.1.0",
+    "@gltfi/three-adapter": "^0.2.0",
     "three": "^0.180.0"
   },
   "devDependencies": {
