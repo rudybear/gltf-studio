@@ -21,7 +21,7 @@ import {
 import type { AgentContextRef, Proposal } from "@gltf-studio/engine-api";
 import { buildEmptySceneGlb } from "./empty-scene.js";
 
-vi.mock("@gltf-studio/play", () => ({ createPlayController: vi.fn(), PLAY_GRAPH_INDEX: 0 }));
+vi.mock("@gltf-studio/play", () => ({ createPlayController: vi.fn(), PLAY_GRAPH_INDEX: 0, collectPointerWarnings: vi.fn(() => []) }));
 vi.mock("@gltf-studio/storage", () => ({
   IndexedDBStorage: class {
     capabilities = { fileHandles: false, remote: false };

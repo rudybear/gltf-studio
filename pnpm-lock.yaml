@@ -478,6 +478,9 @@ importers:
       '@gltfi/emit-ts':
         specifier: file:../../vendor/gltfi-emit-ts-0.0.1.tgz
         version: file:vendor/gltfi-emit-ts-0.0.1.tgz
+      '@gltfi/gltf':
+        specifier: file:../../vendor/gltfi-gltf-0.0.1.tgz
+        version: file:vendor/gltfi-gltf-0.0.1.tgz
       '@gltfi/ir':
         specifier: file:../../vendor/gltfi-ir-0.0.1.tgz
         version: file:vendor/gltfi-ir-0.0.1.tgz

@@ -23,6 +23,7 @@
     "e2e": "playwright test",
     "sample": "node scripts/make-sample.mjs",
     "champagne": "node scripts/make-champagne.mjs",
+    "gltf21-sample": "node scripts/make-gltf21-sample.mjs",
     "postinstall": "node scripts/setup-hooks.mjs"
   },
   "devDependencies": {

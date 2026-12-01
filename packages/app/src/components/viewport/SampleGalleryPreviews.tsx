@@ -82,3 +82,16 @@ export function RacerPreview(): JSX.Element {
     </svg>
   );
 }
+
+/** GTF-080: a schematic of the 2.1 sample - an orange glowing cube beside a green sphere on a ground line. */
+export function Gltf21Preview(): JSX.Element {
+  return (
+    <svg viewBox={VIEWBOX} width="96" height="64" role="img" aria-label="glTF 2.1 sample preview">
+      <rect x="0" y="0" width="96" height="64" rx="6" fill="var(--bg-1)" />
+      <line x1="8" y1="50" x2="88" y2="50" stroke="var(--border)" strokeWidth="1" />
+      <rect x="20" y="28" width="22" height="22" rx="2" fill="#e8591a" />
+      <rect x="16" y="24" width="30" height="30" rx="4" fill="none" stroke="#ffb26b" strokeWidth="1.5" strokeDasharray="3 2" />
+      <circle cx="68" cy="39" r="11" fill="#33bf59" />
+    </svg>
+  );
+}

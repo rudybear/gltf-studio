@@ -10,7 +10,7 @@ import { buildEmptySceneGlb } from "../../lib/empty-scene.js";
 import { PlayOverlay } from "./PlayOverlay";
 import { PlayBlockedPanel } from "./PlayBlockedPanel";
 import { ContextMenu } from "../ContextMenu";
-import { EmptyScenePreview, RacerPreview, ChampagnePreview } from "./SampleGalleryPreviews";
+import { EmptyScenePreview, RacerPreview, ChampagnePreview, Gltf21Preview } from "./SampleGalleryPreviews";
 
 /**
  * RenderHost.loadScene's `{ json, binary }` input shape (engine-three's
@@ -46,7 +46,7 @@ const GIZMO_MODES: ReadonlyArray<{ mode: GizmoMode; label: string; title: string
  * no fetch involved.
  */
 interface SampleDescriptor {
-  key: "empty" | "racer" | "champagne";
+  key: "empty" | "racer" | "champagne" | "gltf21";
   label: string;
   /** Static asset under `samples/` to fetch and import. Omitted for the Empty scene card, which never fetches. */
   file?: string;
@@ -70,6 +70,14 @@ const SAMPLE_GALLERY: readonly SampleDescriptor[] = [
     label: "Champagne",
     file: "champagne.glb",
     description: "Pop the cork -- click it in Play mode. Then open its brain in the graph and script tabs."
+  },
+  {
+    // GTF-080 (specs/gltf-2-1.md): a GLBv3 / glTF 2.1 asset - core visible + emissiveStrength driven by a graph,
+    // a bounding volume and unique IDs. UX adopted from the existing card pattern, pending owner UX review.
+    key: "gltf21",
+    label: "glTF 2.1 sample",
+    file: "gltf21-sample.glb",
+    description: "A glTF 2.1 (GLBv3) scene: click the green sphere in Play mode to hide the pulsing cube; core visible, emissiveStrength, a bounding volume and unique IDs."
   }
 ];
 
@@ -755,7 +763,15 @@ export function Viewport(): JSX.Element {
                 {SAMPLE_GALLERY.map((sample) => (
                   <div className="sample-card" data-testid={`viewport.gallery.card.${sample.key}`} key={sample.key}>
                     <div className="sample-card-preview" data-testid={`viewport.gallery.card.${sample.key}.preview`}>
-                      {sample.key === "empty" ? <EmptyScenePreview /> : sample.key === "racer" ? <RacerPreview /> : <ChampagnePreview />}
+                      {sample.key === "empty" ? (
+                        <EmptyScenePreview />
+                      ) : sample.key === "racer" ? (
+                        <RacerPreview />
+                      ) : sample.key === "gltf21" ? (
+                        <Gltf21Preview />
+                      ) : (
+                        <ChampagnePreview />
+                      )}
                     </div>
                     <h4 className="sample-card-title">{sample.label}</h4>
                     <p className="sample-card-desc">{sample.description}</p>

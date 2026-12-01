@@ -23,7 +23,7 @@ const samplesDir = resolve(here, "../../../samples");
 const outDir = resolve(here, "../public");
 mkdirSync(outDir, { recursive: true });
 
-for (const name of ["r4-racer.glb", "champagne.glb"]) {
+for (const name of ["r4-racer.glb", "champagne.glb", "gltf21-sample.glb"]) {
   const src = resolve(samplesDir, name);
   const dest = resolve(outDir, name);
   copyFileSync(src, dest);

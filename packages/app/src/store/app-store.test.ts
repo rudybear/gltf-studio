@@ -28,7 +28,8 @@ const controllerMocks = {
 vi.mock("@gltf-studio/play", () => ({
   createPlayController: vi.fn(() => controllerMocks),
   // PC-010/specs/ux-debugger.md UX-1505: `startPlay`'s own breakpoint-count/toast logic reads this real constant (0) directly, not through the mocked `createPlayController`.
-  PLAY_GRAPH_INDEX: 0
+  PLAY_GRAPH_INDEX: 0,
+  collectPointerWarnings: vi.fn(() => []) // GTF-062: the asset-aware pointer pass, a no-op here
 }));
 
 // The real `IndexedDBStorage` throws at construction time without a real or
