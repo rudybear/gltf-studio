@@ -114,25 +114,31 @@ function reserialize(document: EditorDocument, noopSave: boolean): SaveResult {
   };
 }
 
-// Mirrors `@gltfi/gltf`'s own (unexported) container.ts `rebuildContainerWithJsonText`:
-// only the JSON chunk's bytes change; every other chunk (BIN, unrecognized
-// chunk types) carries through byte-verbatim, in its original position.
-function rebuildContainerText(container: Container, jsonText: string): Container {
+/**
+ * Rebuilds `container` around new JSON text: only the main JSON chunk's bytes
+ * change; every other chunk (BIN, unrecognized chunk types) and every GLBv3
+ * attribute (`glbVersion`, per-chunk `encoding`/`padding`) carries through
+ * verbatim, in its original position (GTF-003). A stale JSON-chunk padding is
+ * recomputed by `writeContainer` itself.
+ */
+export function withJson(container: Container, jsonText: string): Container {
   const json = JSON.parse(jsonText);
   if (container.kind === "gltf") {
     return { kind: "gltf", jsonText, json };
   }
   const chunks = container.chunks.map((chunk, index) =>
-    index === container.jsonChunkIndex ? { type: chunk.type, bytes: new TextEncoder().encode(jsonText) } : chunk
+    index === container.jsonChunkIndex ? { ...chunk, bytes: new TextEncoder().encode(jsonText) } : chunk
   );
   return {
-    kind: "glb",
+    ...container,
     chunks,
-    jsonChunkIndex: container.jsonChunkIndex,
     jsonText,
-    json,
-    binaryChunk: container.binaryChunk
+    json
   };
+}
+
+function rebuildContainerText(container: Container, jsonText: string): Container {
+  return withJson(container, jsonText);
 }
 
 function toBytes(written: Uint8Array | string): Uint8Array {

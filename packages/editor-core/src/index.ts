@@ -3,6 +3,7 @@ export * from "./command.js";
 export * from "./document.js";
 export * from "./edit-fragments.js";
 export * from "./fixup-references.js";
+export * from "./gltf21.js";
 export * from "./graph-edit.js";
 export * from "./history.js";
 export * from "./json-pointer.js";

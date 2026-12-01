@@ -249,6 +249,8 @@ function referenceKindsForRemoval(json: unknown, target: number): ReferenceKind[
   });
 
   refKinds.push({ kind: "jsonPointerLiteral", arrayName: "nodes" });
+  // GTF-032: glTF 2.1 `uniqueIds` pointing at the removed node are dropped (later ones shift via the literal kind above).
+  refKinds.push({ kind: "uniqueIdPointer", arrayName: "nodes" });
 
   return refKinds;
 }

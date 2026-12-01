@@ -43,7 +43,8 @@ export type ReferenceKind =
   | { kind: "jsonPointerLiteral"; arrayName: string }
   | { kind: "graphConfigLiteral"; graphPath: ReadonlyArray<string | number>; field: string }
   | { kind: "indexArray"; path: ReadonlyArray<string | number>; nodeFieldPath?: ReadonlyArray<string | number> }
-  | { kind: "indexScalar"; path: ReadonlyArray<string | number> };
+  | { kind: "indexScalar"; path: ReadonlyArray<string | number> }
+  | { kind: "uniqueIdPointer"; arrayName: string };
 
 export type FixupPatches = { patches: JsonPatchOp[]; inverse: JsonPatchOp[] };
 
@@ -88,7 +89,9 @@ export function fixupReferences(
             ? fixupGraphConfigLiteral(json, removedIndex, refKind.graphPath, refKind.field)
             : refKind.kind === "indexArray"
               ? fixupIndexArray(json, removedIndex, refKind.path, refKind.nodeFieldPath)
-              : fixupIndexScalar(json, removedIndex, refKind.path);
+              : refKind.kind === "uniqueIdPointer"
+                ? fixupUniqueIdPointers(json, removedIndex, refKind.arrayName)
+                : fixupIndexScalar(json, removedIndex, refKind.path);
     patches.push(...result.patches);
     inverse.push(...result.inverse);
   }
@@ -281,6 +284,36 @@ function fixupIndexScalar(json: unknown, removedIndex: number, path: ReadonlyArr
   const newValue = shiftedIndex(current, removedIndex);
   if (newValue === undefined) return { patches: [], inverse: [] };
   return { patches: [{ op: "replace", path: pointer, value: newValue }], inverse: [{ op: "replace", path: pointer, value: current }] };
+}
+
+/**
+ * GTF-032 (extends DOC-048/049's drop-on-match policy to glTF 2.1 `uniqueIds`):
+ * a `uniqueIds[name].pointer` that addresses the removed element
+ * (`/<arrayName>/<removedIndex>` or anything beneath it) is DROPPED - a unique
+ * ID must point at an existing element (spec), so unlike a graph literal it
+ * cannot be left dangling. Pointers to LATER elements are shifted by the
+ * `jsonPointerLiteral` kind (which scans every string in the document,
+ * `uniqueIds` included); this kind never emits a shift of its own, so the two
+ * never write the same path. Emptying `uniqueIds` removes the member.
+ */
+function fixupUniqueIdPointers(json: unknown, removedIndex: number, arrayName: string): FixupPatches {
+  const ids = getIn(json, ["uniqueIds"]);
+  if (ids === null || typeof ids !== "object" || Array.isArray(ids)) return { patches: [], inverse: [] };
+  const entries = Object.entries(ids as Record<string, { pointer?: unknown }>);
+  const pattern = new RegExp(`^/${arrayName}/${removedIndex}(?:/|$)`);
+  const doomed = entries.filter(([, entry]) => typeof entry?.pointer === "string" && pattern.test(entry.pointer as string));
+  if (doomed.length === 0) return { patches: [], inverse: [] };
+  if (doomed.length === entries.length) {
+    return { patches: [{ op: "remove", path: "/uniqueIds" }], inverse: [{ op: "add", path: "/uniqueIds", value: ids }] };
+  }
+  const patches: JsonPatchOp[] = [];
+  const inverse: JsonPatchOp[] = [];
+  for (const [name, entry] of doomed) {
+    const path = formatPointer(["uniqueIds", name]);
+    patches.push({ op: "remove", path });
+    inverse.push({ op: "add", path, value: entry });
+  }
+  return { patches, inverse: inverse.reverse() };
 }
 
 function walkStrings(value: unknown, path: (string | number)[], visit: (value: string, path: (string | number)[]) => void): void {
