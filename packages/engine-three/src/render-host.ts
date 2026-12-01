@@ -14,7 +14,9 @@ import {
   applyPointer as applyPointerToTables,
   DiagnosticsRecorder,
   IndexTables,
-  buildIndexTables
+  buildIndexTables,
+  getGltf21Info,
+  type Gltf21Info
 } from "@gltfi/three-adapter";
 import { applyPatches } from "@gltf-studio/editor-core";
 import type {
@@ -32,6 +34,7 @@ import type {
   TRS
 } from "@gltf-studio/engine-api";
 import { disposeObject3D } from "./dispose-object3d.js";
+import { BoundingVolumeHelperObject, buildExternalAssetsReport, type ExternalAssetsReport } from "./gltf21-helpers.js";
 import { frameCameraOnObject } from "./frame-camera.js";
 import { applyDoubleSidedPatch, applyTextureSlotClearPatch } from "./material-extras.js";
 import { classifyPatchBatch } from "./patch-classify.js";
@@ -302,6 +305,11 @@ export class ThreeRenderHost implements RenderHost {
   private tables: IndexTables | null = null;
   private diagnostics: DiagnosticsRecorder | null = null;
   private currentJson: unknown = null;
+  // GTF-006/GTF-050: glTF 2.1 per-load info (semantic JSON, down-level report,
+  // nested external-asset instances/errors) and the app-supplied byte resolver
+  // the adapter's external-asset loader calls for `files[].uri`.
+  private gltf21Info: Gltf21Info | undefined;
+  private externalFileResolver: ((uri: string) => Promise<ArrayBuffer | Uint8Array | null>) | null = null;
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNdc = new THREE.Vector2();
@@ -549,9 +557,25 @@ export class ThreeRenderHost implements RenderHost {
     const token = ++this.loadToken;
     const loader = new GLTFLoader();
     let loadedTables: IndexTables | undefined;
+    // GTF-005: the adapter's glTF 2.1 front door is on (GLBv3, core visible/
+    // emissiveStrength, files/externalAssets); `validateGltf21: false` because
+    // the app runs `validateGltf21` itself at import and shows the diagnostics
+    // in the Console (GTF-002) instead of the viewport refusing to load.
+    // GTF-006: external `files[].uri` bytes come from the app's resolver; an
+    // unresolvable file is skipped (`onError: "warn"`) and reported by
+    // `getExternalAssets()` as unresolved, never a fake success.
     registerInteractivity(loader, {
       onTables: (t) => {
         loadedTables = t;
+      },
+      validateGltf21: false,
+      externalAssets: {
+        fetchBytes: async (url: string) => {
+          const bytes = await this.externalFileResolver?.(url);
+          if (!bytes) throw new Error(`External file "${url}" is not available (grant folder access or select it with the asset).`);
+          return bytes;
+        },
+        onError: "warn"
       }
     });
 
@@ -601,7 +625,11 @@ export class ThreeRenderHost implements RenderHost {
 
     this.tables = loadedTables ?? buildIndexTables(gltf.parser, gltf.scene);
     this.diagnostics = new DiagnosticsRecorder();
-    this.currentJson = gltf.parser.json;
+    // GTF-005: the SEMANTIC (original 2.1) JSON, not the adapter's down-levelled
+    // copy GLTFLoader parsed - indices are identical, but core `visible` /
+    // `emissiveStrength` / `boundingVolume` / `shapes` only exist here.
+    this.gltf21Info = getGltf21Info(gltf.parser);
+    this.currentJson = this.gltf21Info?.json ?? gltf.parser.json;
 
     // Studio-rig AUTO policy (specs/ux-viewport.md): recomputed on EVERY
     // load/reload, unconditionally — a prior manual `setStudioLightingEnabled`
@@ -620,6 +648,25 @@ export class ThreeRenderHost implements RenderHost {
     if (this.studioDirectionalLight) {
       this.studioDirectionalLight.intensity = STUDIO_DIRECTIONAL_INTENSITY * factor;
     }
+  }
+
+  /**
+   * GTF-006 (RH-037): installs the byte resolver the adapter calls for
+   * external `files[].uri` (returns `null` for "not available"). Takes effect
+   * on the NEXT `loadScene`.
+   */
+  setExternalFileResolver(resolver: ((uri: string) => Promise<ArrayBuffer | Uint8Array | null>) | null): void {
+    this.externalFileResolver = resolver;
+  }
+
+  /** GTF-050 (RH-038): external-asset nodes of the loaded document with their nested read-only subtrees / unresolved state. */
+  getExternalAssets(): ExternalAssetsReport {
+    return buildExternalAssetsReport(this.gltf21Info);
+  }
+
+  /** GTF-002 (RH-038): the adapter's per-load glTF 2.1 info (down-level report items etc.), undefined before a load. */
+  getGltf21Info(): Gltf21Info | undefined {
+    return this.gltf21Info;
   }
 
   /** RH-032: disposes and clears every currently-tracked editor-helper object (both loadScene's reload teardown and dispose() use this). */
@@ -1062,6 +1109,15 @@ export class ThreeRenderHost implements RenderHost {
     if (descriptor.kind === "light") {
       const light = this.lightObjectForNode(descriptor.nodeIndex);
       return light ? buildLightHelper(light) : null;
+    }
+    if (descriptor.kind === "bounding-volume") {
+      const node = this.tables?.nodeByIndex[descriptor.nodeIndex];
+      if (!node || !this.tables?.boundingVolumes.has(descriptor.nodeIndex)) {
+        return null;
+      }
+      const helper = new BoundingVolumeHelperObject(this.tables, descriptor.nodeIndex, node);
+      helper.update();
+      return helper;
     }
     if (descriptor.kind === "audio-emitter" || descriptor.kind === "audio-zone") {
       const node = this.tables?.nodeByIndex[descriptor.nodeIndex];

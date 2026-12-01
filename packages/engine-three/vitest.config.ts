@@ -13,7 +13,13 @@ import { defineConfig } from "vitest/config";
 const useSystemChrome = process.env.GLTF_STUDIO_PLAYWRIGHT_CHANNEL !== "0";
 
 export default defineConfig({
+  // GTF-005: the 2.1 tests import the repo-level samples/gltf-2.1 fixtures (outside this package root).
+  server: { fs: { allow: ["../.."] } },
+  assetsInclude: ["**/*.glb"],
   test: {
+    // Browser-mode files otherwise run concurrently in sibling iframes of ONE page; the contract suite's real-pointer
+    // gizmo drag (RH-003) is sensitive to that, so files run one after another.
+    fileParallelism: false,
     include: ["test/**/*.test.ts"],
     browser: {
       enabled: true,
