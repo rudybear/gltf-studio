@@ -1,4 +1,4 @@
-import { SceneEdit, type EditorDocument } from "@gltf-studio/editor-core";
+import { Gltf21Edit, isGltf21Active, SceneEdit, type EditorDocument } from "@gltf-studio/editor-core";
 import { useAppStore } from "../../store/app-store";
 import type { GltfJsonShape } from "../../lib/gltf-scene";
 import { hexToRgb01, rgb01ToHex } from "../../lib/color";
@@ -76,6 +76,11 @@ function MaterialSection({
   const metallic = pbr.metallicFactor ?? 1;
   const roughness = pbr.roughnessFactor ?? 1;
   const emissiveFactor = material?.emissiveFactor ?? [0, 0, 0];
+  // GTF-011/GTF-013: core `emissiveStrength` at minVersion >= 2.1, KHR_materials_emissive_strength below.
+  const core21 = isGltf21Active(json);
+  const emissiveStrength = core21
+    ? (material?.emissiveStrength ?? 1)
+    : (material?.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1);
   const alphaMode = material?.alphaMode ?? "OPAQUE";
   const alphaCutoff = material?.alphaCutoff ?? 0.5;
   const doubleSided = material?.doubleSided ?? false;
@@ -95,6 +100,9 @@ function MaterialSection({
   }
   function setEmissiveFactor(hex: string): void {
     dispatchCommand(SceneEdit.setMaterialProperty(document, materialIndex, ["emissiveFactor"], hexToRgb01(hex)));
+  }
+  function setEmissiveStrength(value: number): void {
+    dispatchCommand(Gltf21Edit.setEmissiveStrength(document, materialIndex, value));
   }
   function setAlphaMode(value: string): void {
     dispatchCommand(SceneEdit.setMaterialProperty(document, materialIndex, ["alphaMode"], value));
@@ -169,6 +177,31 @@ function MaterialSection({
             value={rgb01ToHex(emissiveFactor)}
             data-testid={suffix("inspector.material.emissive")}
             onChange={(e) => setEmissiveFactor(e.target.value)}
+          />
+        </div>
+        <div className="field-row">
+          <label title={core21 ? "Core emissiveStrength (asset.minVersion >= 2.1)" : "KHR_materials_emissive_strength (asset.minVersion < 2.1)"}>
+            Emissive Strength
+          </label>
+          <input
+            type="number"
+            step="0.1"
+            min="0"
+            value={emissiveStrength}
+            data-testid={suffix("inspector.material.emissive-strength")}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              if (Number.isFinite(v) && v >= 0) setEmissiveStrength(v);
+            }}
+          />
+          <PointerButton
+            propKey={suffix("emissive-strength")}
+            path={
+              core21
+                ? `/materials/${materialIndex}/emissiveStrength`
+                : `/materials/${materialIndex}/extensions/KHR_materials_emissive_strength/emissiveStrength`
+            }
+            signature="float"
           />
         </div>
         <div className="field-row">

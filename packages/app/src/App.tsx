@@ -13,6 +13,7 @@ import { TestIdOverlay } from "./components/TestIdOverlay";
 import { ToastLayer } from "./components/ToastLayer";
 import { PointerPickerDialog } from "./components/pointer-picker/PointerPickerDialog";
 import { MissingFilesDialog } from "./components/import/MissingFilesDialog";
+import { ExportAsDialog } from "./components/import/ExportAsDialog";
 import { ProjectManager } from "./components/project-manager/ProjectManager";
 import { RecoveryPrompt } from "./components/project-manager/RecoveryPrompt";
 import { ShareDialog } from "./components/project-manager/ShareDialog";
@@ -253,6 +254,7 @@ export function App(): JSX.Element {
       <ToastLayer />
       <PointerPickerDialog />
       <MissingFilesDialog />
+      <ExportAsDialog />
       <ProjectManager />
       <ShareDialog />
       <SettingsDialog />

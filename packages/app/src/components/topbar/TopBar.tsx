@@ -52,6 +52,7 @@ export function TopBar(): JSX.Element {
   const saveStatus = useAppStore((s) => s.saveStatus);
   const importFiles = useAppStore((s) => s.importFiles);
   const exportProject = useAppStore((s) => s.exportProject);
+  const openExportAsDialog = useAppStore((s) => s.openExportAsDialog);
   const openProjectManager = useAppStore((s) => s.openProjectManager);
   const openShareDialog = useAppStore((s) => s.openShareDialog);
   const hasDocument = useAppStore((s) => s.document !== null);
@@ -204,6 +205,15 @@ export function TopBar(): JSX.Element {
           }}
         >
           Export .glb
+        </button>
+        <button
+          className="btn"
+          data-testid="topbar.export-as"
+          disabled={!hasDocument}
+          title={hasDocument ? "Export as glTF 2.0 (extensions) or glTF 2.1 (core)…" : "Import a .glb first."}
+          onClick={openExportAsDialog}
+        >
+          Export as…
         </button>
         <button
           className="btn"

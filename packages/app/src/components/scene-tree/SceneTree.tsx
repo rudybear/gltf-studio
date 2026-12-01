@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { SCENE_NODE_DRAG_MIME } from "@gltf-studio/graph-canvas";
 import { SceneEdit, type Command } from "@gltf-studio/editor-core";
 import { useAppStore } from "../../store/app-store";
@@ -8,6 +8,7 @@ import { NodeIcon } from "./NodeIcon";
 import { UsageBadge } from "../UsageBadge";
 import { ContextMenu } from "../ContextMenu";
 import { NO_USAGE_REFS } from "@gltf-studio/usage-index";
+import type { ExternalAssetNodeInfo, NestedNodeInfo } from "@gltf-studio/engine-three";
 
 const MESH_SUBMENU_ENTRIES = [
   { kind: "cube", label: "Cube" },
@@ -98,6 +99,8 @@ export function SceneTree(): JSX.Element {
   // per-node count — same shared, identity-memoized derivation the Inspector's
   // UsageSection and the Asset Browser's own badges use.
   const usageIndexes = useUsageIndexes(document?.json);
+  const externalReport = useAppStore((s) => s.externalAssets);
+  const openReferencedAsset = useAppStore((s) => s.openReferencedAsset);
   const selectedGraphNodeIndex = useAppStore((s) => s.selectedGraphNodeIndex);
   const selectedGraphIndex = useAppStore((s) => s.selectedGraphIndex);
   // UX-1110 (specs/ux-usage-mapping.md): same derived amber reference-
@@ -262,8 +265,8 @@ export function SceneTree(): JSX.Element {
           </div>
         ) : (
           rows.map((row, i) => (
+            <Fragment key={row.nodeIndex}>
             <div
-              key={row.nodeIndex}
               className={`tree-row${row.nodeIndex === selectedNodeIndex ? " selected" : ""}${row.nodeIndex === referenceHighlightNodeIndex ? " ref-highlighted" : ""}${row.nodeIndex === dragOverNodeIndex ? " drag-over" : ""}`}
               style={{ paddingLeft: 6 + row.depth * 16, display: hiddenNodes.has(row.nodeIndex) ? "none" : undefined }}
               data-testid={`scene-tree.row.${i}`}
@@ -378,7 +381,44 @@ export function SceneTree(): JSX.Element {
                     />
                   );
                 })()}
+              {(() => {
+                // GTF-050/GTF-051: a node that references an external asset gets a badge and an
+                // "Open referenced asset" action (adopted from the existing row-badge pattern).
+                const extIdx = (document?.json as GltfJsonShape | undefined)?.nodes?.[row.nodeIndex]?.externalAsset;
+                if (extIdx === undefined) return null;
+                const info = externalReport?.nodes.find((n) => n.nodeIndex === row.nodeIndex);
+                const fileIndex = (document?.json as GltfJsonShape | undefined)?.externalAssets?.[extIdx]?.file;
+                return (
+                  <>
+                    <span
+                      className={`usage-badge external-badge${info?.status === "unresolved" ? " unresolved" : ""}`}
+                      data-testid={`scene-tree.row.${i}.external-badge`}
+                      title={info?.status === "unresolved" ? `External asset not resolved: ${info.message ?? ""}` : `External asset #${extIdx}`}
+                    >
+                      {info?.status === "unresolved" ? "⚠ ext" : "⬡ ext"}
+                    </span>
+                    <button
+                      className="btn small icon-only"
+                      data-testid={`scene-tree.row.${i}.open-external`}
+                      title="Open referenced asset"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (fileIndex !== undefined) void openReferencedAsset(fileIndex);
+                      }}
+                    >
+                      ↗
+                    </button>
+                  </>
+                );
+              })()}
             </div>
+            {!hiddenNodes.has(row.nodeIndex) &&
+              externalReport?.nodes
+                .filter((n) => n.nodeIndex === row.nodeIndex)
+                .map((info) => (
+                  <ExternalSubtree key={`ext-${info.nodeIndex}`} info={info} depth={row.depth + 1} testPrefix={`scene-tree.external.${row.nodeIndex}`} />
+                ))}
+            </Fragment>
           ))
         )}
       </div>
@@ -526,4 +566,42 @@ export function SceneTree(): JSX.Element {
       )}
     </div>
   );
+}
+
+/**
+ * GTF-050: the READ-ONLY nested subtree of a loaded external asset (the
+ * nested file's default-scene roots), indented under its referencing node.
+ * Rows are not selectable/editable - the nested asset is its own document
+ * (GTF-051 opens it as one). An unresolved reference shows an honest
+ * "not resolved" row instead of an empty subtree.
+ */
+function ExternalSubtree({ info, depth, testPrefix }: { info: ExternalAssetNodeInfo; depth: number; testPrefix: string }): JSX.Element {
+  if (info.status === "unresolved") {
+    return (
+      <div className="tree-row external-nested unresolved" style={{ paddingLeft: 6 + depth * 16 }} data-testid={`${testPrefix}.unresolved`}>
+        <span className="dim">{info.uri ?? "external file"} - not resolved{info.message ? `: ${info.message}` : ""}</span>
+      </div>
+    );
+  }
+  let counter = 0;
+  const render = (nodes: NestedNodeInfo[], d: number): JSX.Element[] =>
+    nodes.flatMap((n) => {
+      const key = counter++;
+      return [
+        <div
+          key={`${key}`}
+          className="tree-row external-nested"
+          style={{ paddingLeft: 6 + d * 16, opacity: 0.8 }}
+          data-testid={`${testPrefix}.row.${key}`}
+          title="Read-only: part of a referenced asset"
+        >
+          <span className="twisty-spacer" />
+          <span className="tree-label">{n.name}</span>
+          {n.external && <span className="usage-badge external-badge">⬡ ext</span>}
+        </div>,
+        ...render(n.children, d + 1),
+        ...(n.external ? [<ExternalSubtree key={`${key}-x`} info={n.external} depth={d + 1} testPrefix={`${testPrefix}.${key}`} />] : [])
+      ];
+    });
+  return <>{render(info.tree, depth)}</>;
 }

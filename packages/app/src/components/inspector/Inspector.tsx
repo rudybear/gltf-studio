@@ -11,6 +11,7 @@ import { AudioEnvironmentSection } from "./AudioEnvironmentSection";
 import { LightSection } from "./LightSection";
 import { CameraSection } from "./CameraSection";
 import { UsageSection } from "./UsageSection";
+import { Gltf21Section } from "./Gltf21Section";
 
 /**
  * specs/ux-inspector.md UX-4xx: identity strip, Transform/Mesh & Primitives/
@@ -171,6 +172,8 @@ export function Inspector(): JSX.Element {
       </div>
 
       <TransformSection nodeIndex={selectedNodeIndex} node={node} document={editorDocument} />
+
+      {json && <Gltf21Section nodeIndex={selectedNodeIndex} node={node} json={json} document={editorDocument} />}
 
       {meshIndex !== undefined && json && (
         <div ref={meshSectionRef} className={meshFlashed ? "flash-highlight" : undefined}>

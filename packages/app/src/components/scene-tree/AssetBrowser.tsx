@@ -7,12 +7,17 @@ import { useUsageIndexes } from "../../hooks/use-usage-indexes";
 import { NodeIcon } from "./NodeIcon";
 import { UsageBadge } from "../UsageBadge";
 import { AudioClipsPanel } from "./AudioClipsPanel";
+import { FilesPanel, ShapesPanel, UniqueIdsPanel } from "./Gltf21Panels";
 
 const TABS: Array<{ key: AssetTab; label: string; testid: string }> = [
   { key: "meshes", label: "Meshes", testid: "asset-browser.tab.meshes" },
   { key: "materials", label: "Materials", testid: "asset-browser.tab.materials" },
   { key: "audio", label: "Audio Clips", testid: "asset-browser.tab.audio-clips" },
-  { key: "animations", label: "Animations", testid: "asset-browser.tab.animations" }
+  { key: "animations", label: "Animations", testid: "asset-browser.tab.animations" },
+  // glTF 2.1 (GTF-025/GTF-052/GTF-033) - adopted from the existing tab pattern, pending owner UX review.
+  { key: "shapes", label: "Shapes", testid: "asset-browser.tab.shapes" },
+  { key: "files", label: "Files", testid: "asset-browser.tab.files" },
+  { key: "unique-ids", label: "IDs", testid: "asset-browser.tab.unique-ids" }
 ];
 
 /**
@@ -40,6 +45,10 @@ export function AssetBrowser(): JSX.Element {
   const audioFolderHandle = useAppStore((s) => s.audioFolderHandle);
   const grantAudioFolder = useAppStore((s) => s.grantAudioFolder);
   const pushToast = useAppStore((s) => s.pushToast);
+  const externalFiles = useAppStore((s) => s.externalFiles);
+  const externalFilesRev = useAppStore((s) => s.externalFilesRev);
+  const addExternalFiles = useAppStore((s) => s.addExternalFiles);
+  const openReferencedAsset = useAppStore((s) => s.openReferencedAsset);
   // UX-1116 (specs/ux-usage-mapping.md): shares the SAME toggle state
   // `SceneTree.tsx`'s header button owns — one app-wide "show badges"
   // setting across both surfaces, the same way `showIndices` already has
@@ -80,7 +89,27 @@ export function AssetBrowser(): JSX.Element {
         ))}
       </div>
       <div className="panel-body">
-        {activeAssetTab === "audio" ? (
+        {activeAssetTab === "shapes" || activeAssetTab === "files" || activeAssetTab === "unique-ids" ? (
+          document ? (
+            activeAssetTab === "shapes" ? (
+              <ShapesPanel document={document} dispatchCommand={dispatchCommand} pushToast={pushToast} />
+            ) : activeAssetTab === "files" ? (
+              <FilesPanel
+                document={document}
+                externalFiles={externalFiles}
+                externalFilesRev={externalFilesRev}
+                audioFolderHandle={audioFolderHandle}
+                grantAudioFolder={grantAudioFolder}
+                addExternalFiles={addExternalFiles}
+                openReferencedAsset={openReferencedAsset}
+              />
+            ) : (
+              <UniqueIdsPanel document={document} dispatchCommand={dispatchCommand} />
+            )
+          ) : (
+            <div className="empty-note">Import a .glb first.</div>
+          )
+        ) : activeAssetTab === "audio" ? (
           document ? (
             <AudioClipsPanel
               document={document}

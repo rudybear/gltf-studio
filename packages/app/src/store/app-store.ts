@@ -10,13 +10,18 @@
 // and selection/hover/play-mode here, ephemeral, never written to `json`
 // or the sidecar.
 import { create } from "zustand";
-import { parseContainer, validateGltf21, type Container } from "@gltfi/gltf";
+import { getBufferBytes, parseContainer, validateGltf21, type Container } from "@gltfi/gltf";
+import type { ExternalAssetsReport } from "@gltf-studio/engine-three";
+import { resolveExternalFile } from "../lib/external-files.js";
 import {
   applyPatches,
   combineCommandParts,
   createDocument,
   CycleReparentError,
   DocumentFrozenError,
+  exportAsGltf20,
+  exportAsGltf21,
+  type ExportTarget,
   getIn,
   GraphEdit,
   HistoryStack,
@@ -72,7 +77,7 @@ import { buildBreakpointEmitView, resolveBreakpointLine } from "../lib/script-br
 export type ThemeOverride = "light" | "dark" | null;
 export type DockTab = "graph" | "audio-graph" | "script" | "audio-script" | "console" | "data";
 export type RightTab = "inspector" | "copilot";
-export type AssetTab = "meshes" | "materials" | "audio" | "animations";
+export type AssetTab = "meshes" | "materials" | "audio" | "animations" | "shapes" | "files" | "unique-ids";
 
 export interface ConsoleLine {
   level: "info" | "warn" | "error";
@@ -361,6 +366,11 @@ export interface AppState {
    */
   externalFiles?: ExternalFileMap;
   externalFilesRev: number;
+  /** GTF-050: the render host's report of external-asset nodes (nested subtrees / unresolved), refreshed by the Viewport after every (re)load. */
+  externalAssets: ExternalAssetsReport | null;
+  setExternalAssets(report: ExternalAssetsReport | null): void;
+  /** GTF-051: opens `files[fileIndex]` of the current document as its own (new) project; toasts when it cannot be resolved. */
+  openReferencedAsset(fileIndex: number): Promise<void>;
 
   // -- selection (DOC-030: ephemeral only) --
   selectedNodeIndex: number | null;
@@ -747,6 +757,12 @@ export interface AppState {
    * of the save report (spliced roots / reserialized, DOC-026).
    */
   exportProject(): Promise<void>;
+  /** GTF-043/GTF-044: "Export as..." dialog (target pick + lossy-items acknowledgement). */
+  exportAsDialogOpen: boolean;
+  openExportAsDialog(): void;
+  closeExportAsDialog(): void;
+  /** GTF-040: converts the current document into NEW bytes for `target` (never touching the open document) and delivers them as a file. */
+  exportConverted(target: ExportTarget): Promise<void>;
 
   // -- project manager (specs/ux-shell.md UX-122) --
   openProjectManager(): void;
@@ -1180,6 +1196,7 @@ export const useAppStore = create<AppState>((set, get) => {
   missingFilesDialog: null,
   externalFiles: undefined,
   externalFilesRev: 0,
+  externalAssets: null,
   flashTarget: null,
 
   copilotContextChips: [],
@@ -1208,6 +1225,47 @@ export const useAppStore = create<AppState>((set, get) => {
 
   registerAudioHost(host) {
     set({ audioHost: host });
+  },
+
+  setExternalAssets(report) {
+    set({ externalAssets: report });
+  },
+
+  async openReferencedAsset(fileIndex) {
+    const { document, externalFiles, audioFolderHandle, importGlb, importFiles, pushToast, log } = get();
+    const file = (document?.json as { files?: Array<{ uri?: string; bufferView?: number; mimeType?: string; name?: string }> } | undefined)?.files?.[fileIndex];
+    if (!document || !file) {
+      pushToast(`No file reference #${fileIndex} in this document.`);
+      return;
+    }
+    let bytes: Uint8Array | null = null;
+    let name = file.name ?? `file-${fileIndex}`;
+    if (file.uri !== undefined) {
+      name = file.uri.split("/").pop() || name;
+      const resolved = await resolveExternalFile(file.uri, externalFiles, audioFolderHandle);
+      bytes = resolved ? new Uint8Array(resolved) : null;
+    } else if (file.bufferView !== undefined) {
+      const view = (document.json as { bufferViews?: Array<{ buffer: number; byteOffset?: number; byteLength: number }> }).bufferViews?.[file.bufferView];
+      const buffer = view ? getBufferBytes(document.container, view.buffer) : undefined;
+      if (view && buffer) bytes = buffer.slice(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength);
+      name = `${name}.${file.mimeType === "model/gltf+json" ? "gltf" : "glb"}`;
+    }
+    if (!bytes) {
+      pushToast(`"${name}" is not available: select it together with the asset or grant folder access.`);
+      log("warn", `Open referenced asset: "${name}" could not be resolved.`);
+      return;
+    }
+    if (file.mimeType === "model/gltf+json" || /\.gltf$/i.test(name)) {
+      const text = new TextDecoder().decode(bytes);
+      const siblings = [...(externalFiles ?? new Map()).entries()].map(([n, f]) => ({
+        name: n,
+        text: async () => new TextDecoder().decode(await f.arrayBuffer()),
+        arrayBuffer: () => f.arrayBuffer()
+      }));
+      await importFiles([{ name, text: async () => text, arrayBuffer: async () => bytes!.buffer.slice(bytes!.byteOffset, bytes!.byteOffset + bytes!.byteLength) as ArrayBuffer }, ...siblings]);
+    } else {
+      await importGlb({ name, bytes }, { externalFiles });
+    }
   },
 
   addExternalFiles(files) {
@@ -2403,6 +2461,40 @@ export const useAppStore = create<AppState>((set, get) => {
 
   requestCopilotComposerFocus() {
     set((state) => ({ copilotComposerFocusSeq: state.copilotComposerFocusSeq + 1 }));
+  },
+
+  exportAsDialogOpen: false,
+  openExportAsDialog() {
+    if (get().history) set({ exportAsDialogOpen: true });
+  },
+  closeExportAsDialog() {
+    set({ exportAsDialogOpen: false });
+  },
+  async exportConverted(target) {
+    const { history, storage, projectName, log, pushToast } = get();
+    if (!history) return;
+    if (target === "as-is") {
+      set({ exportAsDialogOpen: false });
+      await get().exportProject();
+      return;
+    }
+    try {
+      const result = target === "gltf-2.0-extensions" ? exportAsGltf20(history.document) : exportAsGltf21(history.document);
+      const base = (projectName || "untitled").trim() || "untitled";
+      const filename = `${base}${result.suffix}.glb`;
+      const blob = new Blob([result.bytes as BlobPart], { type: "model/gltf-binary" });
+      const savedViaHandle = storage.capabilities.fileHandles ? await trySaveFilePicker(blob, filename) : "unsupported";
+      if (savedViaHandle === "cancelled") return;
+      if (savedViaHandle === "unsupported") await triggerBrowserDownload(blob, filename);
+      set({ exportAsDialogOpen: false });
+      pushToast(`Exported "${filename}" (${result.lossy.length} item${result.lossy.length === 1 ? "" : "s"} flagged).`);
+      log("info", `Exported "${filename}" as ${target}; ${result.items.length} conversion item(s), ${result.lossy.length} flagged.`);
+      for (const item of result.lossy) log("warn", `${item.code} ${item.pointer}: ${item.message}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      log("error", `Export failed: ${message}`);
+      pushToast(`Export failed: ${message}`);
+    }
   },
 
   async exportProject() {

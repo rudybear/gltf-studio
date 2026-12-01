@@ -358,7 +358,10 @@ export function Viewport(): JSX.Element {
     setSceneReady(false);
     let cancelled = false;
     void host.loadScene(sceneSourceOf(history.document)).then(() => {
-      if (!cancelled) setSceneReady(true);
+      if (!cancelled) {
+        setSceneReady(true);
+        useAppStore.getState().setExternalAssets(host.getExternalAssets());
+      }
     });
     const unsubscribe = history.onApply((patches) => {
       const outcome = host.patchScene(patches);
@@ -372,7 +375,10 @@ export function Viewport(): JSX.Element {
         // (e.g. the "+ Add" menu) raced `RenderHost.attachGizmo` against
         // tables that didn't contain the new node yet.
         void host.loadScene(sceneSourceOf(history.document)).then(() => {
-          if (!cancelled) setReloadSeq((n) => n + 1);
+          if (!cancelled) {
+            setReloadSeq((n) => n + 1);
+            useAppStore.getState().setExternalAssets(host.getExternalAssets());
+          }
         });
       }
     });
@@ -392,7 +398,10 @@ export function Viewport(): JSX.Element {
     if (!host || !history || !sceneReady) return;
     let cancelled = false;
     void host.loadScene(sceneSourceOf(history.document)).then(() => {
-      if (!cancelled) setReloadSeq((n) => n + 1);
+      if (!cancelled) {
+        setReloadSeq((n) => n + 1);
+        useAppStore.getState().setExternalAssets(host.getExternalAssets());
+      }
     });
     return () => {
       cancelled = true;
