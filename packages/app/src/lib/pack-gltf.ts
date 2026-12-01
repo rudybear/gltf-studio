@@ -36,12 +36,14 @@ export interface PackFileLike {
 export type PackFileMap = Map<string, PackFileLike>;
 
 export type PackResult =
-  | { ok: true; bytes: Uint8Array }
+  | { ok: true; bytes: Uint8Array; /** GTF-004: non-fatal notes (e.g. a `buffer.chunk` that cannot exist in a `.gltf`-sourced GLBv2). */ warnings: string[] }
   | { ok: false; missing: string[] };
 
 interface GltfBufferDef {
   uri?: string;
   byteLength: number;
+  /** glTF 2.1 GLBv3 buffer->chunk mapping (GTF-004). */
+  chunk?: number;
 }
 
 interface GltfBufferViewDef {
@@ -85,7 +87,7 @@ function isDataUri(uri: string): boolean {
  * basenames. Mirrors @gltfi/gltf's own internal `lookupExternalFile` (not
  * part of its public API) so this module has no coupling to it.
  */
-function lookupFile(fileMap: PackFileMap, uri: string): PackFileLike | undefined {
+export function lookupFile(fileMap: PackFileMap, uri: string): PackFileLike | undefined {
   const candidates = new Set<string>([uri]);
   try {
     candidates.add(decodeURIComponent(uri));
@@ -142,6 +144,11 @@ function collectExternalUris(json: GltfJsonShape): string[] {
 }
 
 /**
+ * glTF 2.1 (GTF-004): `files[]` / `externalAssets[]` / `uniqueIds` / `shapes` and every other
+ * top-level member ride through untouched via the `...json` spread - `files[].uri` siblings are
+ * NOT embedded (they stay external, resolved at view time from the selected sibling files /
+ * granted folder, see external-files.ts); only buffers/images/audio are consolidated.
+ *
  * Resolves every external reference in `gltfJson` against `fileMap` and
  * packs it into a single self-contained GLB. Returns `{ ok: false, missing
  * }` (naming every unresolved URI, deduplicated) without producing any bytes
@@ -168,6 +175,7 @@ export async function packMultiFileGltf(gltfJson: unknown, fileMap: PackFileMap)
   // are already self-contained).
   const segments: Uint8Array[] = [];
   let consolidatedLength = 0;
+  const warnings: string[] = [];
 
   async function appendSegment(uri: string): Promise<{ offset: number; byteLength: number }> {
     const file = lookupFile(fileMap, uri)!; // guaranteed present after pass 1
@@ -196,7 +204,15 @@ export async function packMultiFileGltf(gltfJson: unknown, fileMap: PackFileMap)
       bufferSegmentOffset.set(i, (await appendSegment(buffer.uri)).offset);
     } else {
       bufferIndexRemap.set(i, keptBuffers.length);
-      keptBuffers.push(buffer);
+      // GTF-004: the packed result is a GLBv2 with ONE BIN chunk (implicit buffer 0), so a GLBv3
+      // `buffer.chunk` mapping cannot be honoured - drop it (with a warning) instead of leaving a dangling chunk index.
+      if (buffer.chunk !== undefined) {
+        const { chunk, ...rest } = buffer;
+        warnings.push(`buffers[${i}].chunk (${chunk}) was dropped: a packed .gltf import is a single-BIN GLB.`);
+        keptBuffers.push(rest);
+      } else {
+        keptBuffers.push(buffer);
+      }
     }
   }
 
@@ -290,5 +306,5 @@ export async function packMultiFileGltf(gltfJson: unknown, fileMap: PackFileMap)
   };
 
   const bytes = writeContainer(container);
-  return { ok: true, bytes: bytes as Uint8Array };
+  return { ok: true, bytes: bytes as Uint8Array, warnings };
 }

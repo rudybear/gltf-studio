@@ -3,8 +3,9 @@ import { createThreeRenderHost, type ThreeRenderHost } from "@gltf-studio/engine
 import type { CameraPose, GizmoMode, PickResult } from "@gltf-studio/engine-api";
 import { SceneEdit, type EditorDocument, type TransformFields } from "@gltf-studio/editor-core";
 import { useAppStore, getActivePlayController } from "../../store/app-store";
-import { audioEmitterNodeIndices, audioZoneNodeIndices, lightNodeIndices, type GltfJsonShape } from "../../lib/gltf-scene";
-import { extractBinaryChunk } from "../../lib/audio-container.js";
+import { audioEmitterNodeIndices, audioZoneNodeIndices, boundingVolumeNodeIndices, lightNodeIndices, type GltfJsonShape } from "../../lib/gltf-scene";
+import { resolveExternalFile } from "../../lib/external-files.js";
+import { sceneSourceOf } from "../../lib/scene-source.js";
 import { buildEmptySceneGlb } from "../../lib/empty-scene.js";
 import { PlayOverlay } from "./PlayOverlay";
 import { PlayBlockedPanel } from "./PlayBlockedPanel";
@@ -25,9 +26,6 @@ import { EmptyScenePreview, RacerPreview, ChampagnePreview } from "./SampleGalle
  * freshly `packMultiFileGltf`-packed multi-file `.gltf` import, which always
  * produces a real embedded BIN chunk, never a data URI.
  */
-function sceneSourceOf(document: EditorDocument): { json: unknown; binary: ArrayBuffer | null } {
-  return { json: document.json, binary: extractBinaryChunk(document.container) };
-}
 
 /** specs/ux-viewport.md UX-304: exactly W/E/R, mutually exclusive, one-to-one with RH-018's GizmoMode. */
 const GIZMO_MODES: ReadonlyArray<{ mode: GizmoMode; label: string; title: string }> = [
@@ -254,9 +252,10 @@ export function Viewport(): JSX.Element {
   useEffect(() => {
     if (!sceneReady) return;
     const json = document?.json as GltfJsonShape | undefined;
-    const descriptors: Array<{ kind: "light" | "audio-emitter" | "audio-zone"; nodeIndex: number }> = [];
+    type HelperKind = "light" | "audio-emitter" | "audio-zone" | "bounding-volume";
+    const descriptors: Array<{ kind: HelperKind; nodeIndex: number }> = [];
     const seen = new Set<string>();
-    function addAll(kind: "light" | "audio-emitter" | "audio-zone", nodeIndices: number[]): void {
+    function addAll(kind: HelperKind, nodeIndices: number[]): void {
       for (const nodeIndex of nodeIndices) {
         const key = `${kind}:${nodeIndex}`;
         if (seen.has(key)) continue;
@@ -268,6 +267,7 @@ export function Viewport(): JSX.Element {
       addAll("light", lightNodeIndices(json));
       addAll("audio-emitter", audioEmitterNodeIndices(json));
       addAll("audio-zone", audioZoneNodeIndices(json));
+      addAll("bounding-volume", boundingVolumeNodeIndices(json));
     }
     if (selectedNodeIndex !== null) {
       const selectedNode = json?.nodes?.[selectedNodeIndex];
@@ -284,6 +284,10 @@ export function Viewport(): JSX.Element {
       if (selectedNode?.extensions?.KHR_audio_environment?.shape !== undefined) {
         addAll("audio-zone", [selectedNodeIndex]);
       }
+      // GTF-023: a selected node's bounding volume is always drawn (like a selected light), independent of the Helpers toggle.
+      if (selectedNode?.boundingVolume !== undefined) {
+        addAll("bounding-volume", [selectedNodeIndex]);
+      }
     }
     hostRef.current?.setEditorHelpers(descriptors);
   }, [document, selectedNodeIndex, showAllHelpers, sceneReady, reloadSeq]);
@@ -295,6 +299,11 @@ export function Viewport(): JSX.Element {
     const host = hostRef.current!;
     const el = mountRef.current!;
     host.mount(el);
+    // GTF-006: external `files[].uri` bytes come from the sibling files selected with the document, then the granted folder.
+    host.setExternalFileResolver((uri) => {
+      const state = useAppStore.getState();
+      return resolveExternalFile(uri, state.externalFiles, state.audioFolderHandle);
+    });
     registerRenderHost(host);
     window.__gltfStudioTest = {
       setCameraPose: (pose) => host.setCameraPose(pose),
@@ -372,6 +381,23 @@ export function Viewport(): JSX.Element {
       unsubscribe();
     };
   }, [history]);
+
+  // GTF-006: files selected / a folder granted after import -> reload so nested external assets resolve.
+  const externalFilesRev = useAppStore((s) => s.externalFilesRev);
+  const lastExternalRev = useRef(externalFilesRev);
+  useEffect(() => {
+    if (lastExternalRev.current === externalFilesRev) return;
+    lastExternalRev.current = externalFilesRev;
+    const host = hostRef.current;
+    if (!host || !history || !sceneReady) return;
+    let cancelled = false;
+    void host.loadScene(sceneSourceOf(history.document)).then(() => {
+      if (!cancelled) setReloadSeq((n) => n + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [externalFilesRev, history, sceneReady]);
 
   // Selection highlight sync (UX-302/UX-303): driven by the shared store
   // field, so ANY surface that sets it (scene tree, asset rows, or this

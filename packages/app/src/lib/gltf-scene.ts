@@ -17,7 +17,14 @@ export interface GltfNodeJson {
   rotation?: [number, number, number, number];
   scale?: [number, number, number];
   weights?: number[];
+  /** glTF 2.1 (GTF-010): core node visibility, honoured only when `asset.minVersion >= 2.1`. */
+  visible?: boolean;
+  /** glTF 2.1 (GTF-022): optional local-space bounding volume (box/sphere shape + TRS). */
+  boundingVolume?: { shape: number; translation?: number[]; rotation?: number[]; scale?: number[] };
+  /** glTF 2.1 (GTF-050): references `externalAssets[]`; mutually exclusive with `mesh`. */
+  externalAsset?: number;
   extensions?: {
+    KHR_node_visibility?: { visible?: boolean };
     /**
      * Multi-emitter-per-node: `emitter` is the original singular binding;
      * `emitters` is the array-valued shape `SceneEdit.addEmitterToNode`
@@ -88,6 +95,9 @@ export interface GltfMaterialJson {
   alphaMode?: "OPAQUE" | "MASK" | "BLEND";
   alphaCutoff?: number;
   emissiveFactor?: [number, number, number];
+  /** glTF 2.1 (GTF-011): core emissive multiplier, honoured only when `asset.minVersion >= 2.1`. */
+  emissiveStrength?: number;
+  extensions?: { KHR_materials_emissive_strength?: { emissiveStrength?: number }; [key: string]: unknown };
   normalTexture?: GltfTextureInfoJson;
   occlusionTexture?: GltfTextureInfoJson;
   emissiveTexture?: GltfTextureInfoJson;
@@ -193,7 +203,27 @@ export interface GltfCameraJson {
   perspective?: { yfov: number; znear: number; zfar?: number; aspectRatio?: number };
 }
 
+export interface GltfShapeJson {
+  name?: string;
+  type: string;
+  [key: string]: unknown;
+}
+
+export interface GltfFileJson {
+  name?: string;
+  uri?: string;
+  bufferView?: number;
+  mimeType?: string;
+  aliases?: Array<{ alias: string; file: number }>;
+}
+
 export interface GltfJsonShape {
+  asset?: { version?: string; minVersion?: string };
+  /** glTF 2.1 (GTF-020/050/052/030). */
+  shapes?: GltfShapeJson[];
+  files?: GltfFileJson[];
+  externalAssets?: Array<{ name?: string; file: number }>;
+  uniqueIds?: Record<string, { pointer: string }>;
   scene?: number;
   scenes?: Array<{
     nodes?: number[];
@@ -246,6 +276,16 @@ export function iconForNode(node: GltfNodeJson | undefined): NodeIconType {
  * them from `flattenSceneTree`'s row list, since a light helper is wanted
  * for every light NODE regardless of scene-tree collapse state.
  */
+/** GTF-023: every node index carrying a `boundingVolume`. */
+export function boundingVolumeNodeIndices(json: GltfJsonShape | undefined): number[] {
+  const nodes = json?.nodes ?? [];
+  const indices: number[] = [];
+  for (let i = 0; i < nodes.length; i++) {
+    if (nodes[i]?.boundingVolume !== undefined) indices.push(i);
+  }
+  return indices;
+}
+
 export function lightNodeIndices(json: GltfJsonShape | undefined): number[] {
   const nodes = json?.nodes ?? [];
   const indices: number[] = [];

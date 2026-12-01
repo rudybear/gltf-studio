@@ -118,3 +118,39 @@ describe("packMultiFileGltf", () => {
     expect(result.ok).toBe(true);
   });
 });
+
+describe("packMultiFileGltf: glTF 2.1 (GTF-004)", () => {
+  it("keeps files/externalAssets/uniqueIds/shapes untouched and does not embed files[].uri siblings", async () => {
+    const json = {
+      ...buildGltfJson(),
+      asset: { version: "2.1", minVersion: "2.1" },
+      files: [{ uri: "child.glb", mimeType: "model/gltf-binary", aliases: [{ alias: "x.bin", file: 0 }] }],
+      externalAssets: [{ file: 0 }],
+      shapes: [{ type: "box", box: { size: [1, 1, 1] } }],
+      uniqueIds: { root: { pointer: "/nodes/0" } }
+    };
+    const fileMap: PackFileMap = new Map([
+      ["scene.bin", fileOf(new Uint8Array(36))],
+      ["kick.mp3", fileOf(new Uint8Array([1, 2, 3]))],
+      ["child.glb", fileOf(new Uint8Array([9, 9, 9, 9]))]
+    ]);
+    const result = await packMultiFileGltf(json, fileMap);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const out = parseContainer(result.bytes).json as Record<string, unknown>;
+    expect(out.files).toEqual(json.files);
+    expect(out.externalAssets).toEqual(json.externalAssets);
+    expect(out.shapes).toEqual(json.shapes);
+    expect(out.uniqueIds).toEqual(json.uniqueIds);
+    expect((out.asset as { minVersion: string }).minVersion).toBe("2.1");
+  });
+
+  it("drops a buffer.chunk mapping (a packed import is a single-BIN GLB) and says so (GTF-004)", async () => {
+    const json = { asset: { version: "2.1" }, buffers: [{ byteLength: 4, chunk: 1 }], bufferViews: [{ buffer: 0, byteLength: 4 }] };
+    const result = await packMultiFileGltf(json, new Map());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.warnings.join(" ")).toMatch(/chunk/);
+    expect((parseContainer(result.bytes).json as { buffers: Array<{ chunk?: number }> }).buffers[0].chunk).toBeUndefined();
+  });
+});

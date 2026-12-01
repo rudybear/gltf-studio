@@ -250,3 +250,50 @@ describe("grantFolderAndRetryImport (UX-117)", () => {
     expect(useAppStore.getState().document).toBe(before);
   });
 });
+
+// ---------------------------------------------------------------------------
+// glTF 2.1 import paths (specs/gltf-2-1.md GTF-002, GTF-004, GTF-006)
+// ---------------------------------------------------------------------------
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const samples = fileURLToPath(new URL("../../../../samples/gltf-2.1/", import.meta.url));
+const sample = (name: string) => new Uint8Array(readFileSync(samples + name));
+
+describe("importFiles: glTF 2.1 (GTF-002, GTF-004, GTF-006)", () => {
+  it("opens a GLBv3 .glb through importFiles and keeps its container GLBv3 (GTF-002)", async () => {
+    await useAppStore.getState().importFiles([fakeFile("glbv3-multichunk.glb", sample("glbv3-multichunk.glb"))]);
+    const state = useAppStore.getState();
+    expect(state.document).not.toBeNull();
+    const container = state.document!.container;
+    expect(container.kind === "glb" && container.glbVersion).toBe(3);
+    expect(state.consoleLines.some((l) => l.level === "error")).toBe(false);
+  });
+
+  it("opens a 2.1 .gltf (with minVersion), keeps its 2.1 members and logs validateGltf21 findings to the Console (GTF-002, GTF-004)", async () => {
+    await useAppStore.getState().importFiles([fakeFile("unique-ids-bad-chars.gltf", sample("unique-ids-bad-chars.gltf"))]);
+    const state = useAppStore.getState();
+    expect(state.document).not.toBeNull(); // findings never block the import
+    expect((state.document!.json as { uniqueIds?: unknown }).uniqueIds).toBeDefined();
+    expect(state.consoleLines.some((l) => /G21\d{3}/.test(l.text) && l.level === "error")).toBe(true);
+  });
+
+  it("an external-asset .gltf keeps files/externalAssets and the other selected files become resolvable siblings (GTF-004, GTF-006)", async () => {
+    const b = fakeFile("asset-b.glb", sample("external-assets/asset-b.glb"));
+    const c = fakeFile("asset-c.glb", sample("external-assets/asset-c.glb"));
+    await useAppStore.getState().importFiles([fakeFile("asset-a.gltf", sample("external-assets/asset-a.gltf")), b, c]);
+    const state = useAppStore.getState();
+    const json = state.document!.json as { files: Array<{ uri: string }>; externalAssets: unknown[] };
+    expect(json.files.map((f) => f.uri)).toEqual(["asset-b.glb", "asset-c.glb"]);
+    expect(json.externalAssets).toHaveLength(2);
+    expect([...(state.externalFiles ?? new Map()).keys()].sort()).toEqual(["asset-b.glb", "asset-c.glb"]);
+  });
+
+  it("a .glb imported together with sibling files keeps them for external assets (GTF-006)", async () => {
+    await useAppStore.getState().importFiles([
+      fakeFile("asset-a-embedded.glb", sample("external-assets/asset-a-embedded.glb")),
+      fakeFile("asset-b.glb", sample("external-assets/asset-b.glb"))
+    ]);
+    expect(useAppStore.getState().externalFiles?.has("asset-b.glb")).toBe(true);
+  });
+});

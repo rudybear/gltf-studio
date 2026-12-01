@@ -10,7 +10,7 @@
 // and selection/hover/play-mode here, ephemeral, never written to `json`
 // or the sidecar.
 import { create } from "zustand";
-import { parseContainer, type Container } from "@gltfi/gltf";
+import { parseContainer, validateGltf21, type Container } from "@gltfi/gltf";
 import {
   applyPatches,
   combineCommandParts,
@@ -60,6 +60,8 @@ import { useSettingsState } from "../settings/settings-state.js";
 import { triggerBrowserDownload, trySaveFilePicker } from "../lib/export.js";
 import { packMultiFileGltf, type PackFileMap } from "../lib/pack-gltf.js";
 import { extractBinaryChunk } from "../lib/audio-container.js";
+import { sceneSourceOf } from "../lib/scene-source.js";
+import type { ExternalFileMap } from "../lib/external-files.js";
 import { resolveUrisFromDirectory, type DirectoryHandleLike } from "@gltf-studio/storage";
 import { buildEmptySceneGlb } from "../lib/empty-scene.js";
 import { createAutosaveScheduler, tryCaptureThumbnail } from "../lib/autosave.js";
@@ -349,6 +351,16 @@ export interface AppState {
    * `loadEmitters` reload with no `WebAudioHost` reconstruction needed.
    */
   audioFolderHandle?: DirectoryHandleLike;
+  /**
+   * GTF-006 (specs/gltf-2-1.md): the sibling files that were selected/dropped
+   * together with the current document (ephemeral, DOC-030) - what the render
+   * host's external-asset resolver reads before falling back to the granted
+   * folder. `externalFilesRev` bumps whenever the resolvable set changes
+   * (files selected / folder granted) so the viewport reloads and the Assets
+   * Files tab re-checks.
+   */
+  externalFiles?: ExternalFileMap;
+  externalFilesRev: number;
 
   // -- selection (DOC-030: ephemeral only) --
   selectedNodeIndex: number | null;
@@ -454,7 +466,9 @@ export interface AppState {
    * unresolved).
    */
   grantAudioFolder(dirHandle: DirectoryHandleLike): void;
-  importGlb(file: { name: string; bytes: Uint8Array }): Promise<void>;
+  /** GTF-006: supplies more sibling files for the current document's external assets (Files tab "Select files..."). */
+  addExternalFiles(files: ImportFileLike[]): void;
+  importGlb(file: { name: string; bytes: Uint8Array }, options?: { externalFiles?: ExternalFileMap }): Promise<void>;
   /**
    * Entry point for TopBar's (now multi-select/drag-drop-capable) import
    * control. A single `.glb` (or any lone file) goes straight through
@@ -910,9 +924,6 @@ function syncAgentProviderDocument(document: EditorDocument): AgentService {
  * `startTryInPlay`'s Copilot-preview JSON) reuse the SAME document's binary
  * — proposal patches only ever touch JSON pointers, never raw buffer bytes.
  */
-function sceneSourceOf(document: EditorDocument, jsonOverride?: unknown): { json: unknown; binary: ArrayBuffer | null } {
-  return { json: jsonOverride ?? document.json, binary: extractBinaryChunk(document.container) };
-}
 
 let localIdSeq = 0;
 /** Local id generator for chips/thread entries -- same pattern as `toastSeq`/`makeCommandId`, just namespaced per call site so ids stay readable in devtools. */
@@ -1039,6 +1050,24 @@ async function runAutosave(): Promise<void> {
   }
 }
 
+/**
+ * GTF-002: runs `@gltfi/gltf`'s `validateGltf21` over a freshly parsed container and writes every
+ * finding to the Console (error findings as errors, the rest as warnings). Import is NEVER blocked by
+ * findings: the studio opens what it can and says honestly what is wrong with it.
+ */
+function logGltf21Diagnostics(log: (level: ConsoleLine["level"], text: string) => void, parsed: Container, name: string): void {
+  let diagnostics: ReturnType<typeof validateGltf21>;
+  try {
+    diagnostics = validateGltf21(parsed.json, parsed);
+  } catch (error) {
+    log("warn", `glTF 2.1 validation of "${name}" could not run: ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
+  for (const d of diagnostics) {
+    log(d.severity === "error" ? "error" : "warn", `${d.code} ${d.pointer || "/"}: ${d.message}`);
+  }
+}
+
 export const useAppStore = create<AppState>((set, get) => {
   /**
    * Installs `container` (+ `meta`) as the CURRENT project, replacing
@@ -1056,7 +1085,7 @@ export const useAppStore = create<AppState>((set, get) => {
   function installProject(
     meta: ProjectMeta,
     container: Uint8Array,
-    options: { parsed?: Container; sidecar?: unknown; recoveredPatches?: JsonPatchOp[] } = {}
+    options: { parsed?: Container; sidecar?: unknown; recoveredPatches?: JsonPatchOp[]; externalFiles?: ExternalFileMap } = {}
   ): void {
     const parsed = options.parsed ?? parseContainer(container);
     const baseDocument = createDocument(parsed);
@@ -1096,7 +1125,9 @@ export const useAppStore = create<AppState>((set, get) => {
       tryInPlayController: null,
       tryInPlayEntryId: null,
       missingFilesDialog: null,
-      recoveryOffer: null
+      recoveryOffer: null,
+      externalFiles: options.externalFiles,
+      externalFilesRev: get().externalFilesRev + 1
     });
     syncAgentProviderDocument(document);
     rememberLastProjectId(meta.id);
@@ -1147,6 +1178,8 @@ export const useAppStore = create<AppState>((set, get) => {
   dataPointer: "",
   pointerPickerRequest: null,
   missingFilesDialog: null,
+  externalFiles: undefined,
+  externalFilesRev: 0,
   flashTarget: null,
 
   copilotContextChips: [],
@@ -1177,8 +1210,14 @@ export const useAppStore = create<AppState>((set, get) => {
     set({ audioHost: host });
   },
 
+  addExternalFiles(files) {
+    const next: ExternalFileMap = new Map(get().externalFiles ?? []);
+    for (const file of files) next.set(file.name, file);
+    set({ externalFiles: next, externalFilesRev: get().externalFilesRev + 1 });
+  },
+
   grantAudioFolder(dirHandle) {
-    set({ audioFolderHandle: dirHandle });
+    set({ audioFolderHandle: dirHandle, externalFilesRev: get().externalFilesRev + 1 });
     const { history, audioHost } = get();
     if (history && audioHost) {
       const binary = extractBinaryChunk(history.document.container);
@@ -1186,7 +1225,7 @@ export const useAppStore = create<AppState>((set, get) => {
     }
   },
 
-  async importGlb(file) {
+  async importGlb(file, importOptions) {
     const { storage, log, pushToast } = get();
     try {
       // Validate BEFORE persisting anything -- a parse failure must leave
@@ -1199,8 +1238,9 @@ export const useAppStore = create<AppState>((set, get) => {
       const meta: ProjectMeta = await storage.create({ name, createdAt: now, updatedAt: now });
       await storage.save(meta.id, { meta, container: file.bytes, sidecar: null });
 
-      installProject(meta, file.bytes, { parsed });
+      installProject(meta, file.bytes, { parsed, externalFiles: importOptions?.externalFiles });
       log("info", `Imported "${file.name}" (${file.bytes.byteLength.toLocaleString()} bytes).`);
+      logGltf21Diagnostics(log, parsed, file.name);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       log("error", `Import failed: ${message}`);
@@ -1226,7 +1266,9 @@ export const useAppStore = create<AppState>((set, get) => {
       // multi-file shape to resolve without a .gltf driving it.
       const file = files.find((f) => /\.glb$/i.test(f.name)) ?? files[0];
       const bytes = new Uint8Array(await file.arrayBuffer());
-      await importGlb({ name: file.name, bytes });
+      // GTF-006: the OTHER selected files are kept as the document's external-asset siblings.
+      const siblings: ExternalFileMap = new Map(files.filter((f) => f !== file).map((f) => [f.name, f]));
+      await importGlb({ name: file.name, bytes }, { externalFiles: siblings });
       return;
     }
 
@@ -1257,7 +1299,11 @@ export const useAppStore = create<AppState>((set, get) => {
       return;
     }
 
-    await importGlb({ name: gltfFile.name, bytes: result.bytes });
+    for (const warning of result.warnings) log("warn", warning);
+    // GTF-006: every OTHER selected file stays resolvable for `files[].uri` external assets.
+    const siblings: ExternalFileMap = new Map(fileMap);
+    siblings.delete(gltfFile.name);
+    await importGlb({ name: gltfFile.name, bytes: result.bytes }, { externalFiles: siblings });
   },
 
   closeMissingFilesDialog() {
@@ -1311,7 +1357,8 @@ export const useAppStore = create<AppState>((set, get) => {
       return;
     }
 
-    await importGlb({ name: missingFilesDialog.gltfFile.name, bytes: result.bytes });
+    set({ audioFolderHandle: dirHandle });
+    await importGlb({ name: missingFilesDialog.gltfFile.name, bytes: result.bytes }, { externalFiles: mergedFileMap });
   },
 
   dispatchCommand(command) {
