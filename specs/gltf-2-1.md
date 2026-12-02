@@ -83,7 +83,7 @@ activates them).
 
 ### Starter and templates
 
-- [GTF-080] (active) The starter gallery has a fourth card "glTF 2.1 sample" (`viewport.gallery.card.gltf21`, adopted from the existing card pattern, pending owner UX review) loading `samples/gltf21-sample.glb`: a deterministic GLBv3 (`pnpm gltf21-sample`, `--check` fails on drift) whose graph pulses `/materials/0/emissiveStrength` every tick and toggles `/nodes/1/visible` when the Clicker sphere is selected, plus a bounding volume, a shape and unique IDs; the generator verifies it (`validateGraph`, `validateGltf21`, `validateGraphPointers`, a headless runtime run) before writing.
+- [GTF-080] (active) The starter gallery has a fourth card "glTF 2.1 sample" (`viewport.gallery.card.gltf21`, adopted from the existing card pattern, pending owner UX review) loading `samples/gltf21-sample.glb`: a deterministic GLBv3 (`pnpm gltf21-sample`, `--check` fails on drift) whose graph pulses `/materials/1/emissiveStrength` every tick and toggles `/nodes/1/visible` when the Clicker sphere is selected, plus a bounding volume, a shape and unique IDs; the generator verifies it (`validateGraph`, `validateGltf21`, `validateGraphPointers`, a headless runtime run) before writing.
 - [GTF-090] (active) Default assets and Copilot templates stay spec-valid and unchanged in behaviour: `default-assets.test.ts` (empty scene, mock-agent templates, Inspector "Attach behavior" actions) passes against runtime 0.3.0, and every starter asset (`samples/*.glb`, the 2.1 starter included) validates and runs in the interpreter (`sample-assets.test.ts`).
 
 ## Implementation notes

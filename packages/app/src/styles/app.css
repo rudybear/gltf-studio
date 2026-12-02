@@ -436,10 +436,12 @@ input.field {
 
 .asset-tabs {
   display: flex;
+  /* glTF 2.1 (GTF-025/052/033) took the tab count from four to seven: wrap instead of clipping the last tabs. */
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--border);
 }
 .asset-tabs button {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   background: none;
   border: none;
   color: var(--text-1);
@@ -2177,4 +2179,21 @@ body.testid-mode [data-testid] {
   width: 100%;
   font-family: "SF Mono", Menlo, Consolas, monospace;
   font-size: 11px;
+}
+
+/* glTF 2.1 (specs/gltf-2-1.md GTF-050/GTF-052): external-asset badge, nested read-only rows, shape parameter inputs. */
+.external-badge.unresolved {
+  color: var(--warn, #d9a441);
+}
+.tree-row.external-nested {
+  cursor: default;
+  font-style: italic;
+}
+.shape-params {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.shape-params .field {
+  width: 52px;
 }

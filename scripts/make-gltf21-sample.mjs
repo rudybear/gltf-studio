@@ -10,7 +10,7 @@
 //   nodes: 0 Root, 1 Blinker (orange emissive cube, core `visible`, a
 //   boundingVolume, uniqueId "blinker"), 2 Clicker (green sphere), 3 Ground.
 //   KHR_interactivity graph:
-//     - event/onTick pulses /materials/0/emissiveStrength between 0.5 and 4
+//     - event/onTick pulses /materials/1/emissiveStrength between 0.5 and 4
 //       (core 2.1 pointer) with a sine of a running angle variable;
 //     - event/onSelect(Clicker) flips a `shown` variable and writes it to
 //       /nodes/1/visible (core 2.1 pointer): clicking the green sphere hides
@@ -140,7 +140,7 @@ function buildGraph() {
       /* 10 */ { declaration: D.add, values: { a: { node: 9, socket: "value" }, b: { type: T_FLOAT, value: [2.25] } } },
       /* 11 */ {
         declaration: D.pointerSet,
-        configuration: { pointer: { value: ["/materials/0/emissiveStrength"] }, type: { value: [T_FLOAT] } },
+        configuration: { pointer: { value: ["/materials/1/emissiveStrength"] }, type: { value: [T_FLOAT] } },
         values: { value: { node: 10, socket: "value" } }
       },
 
@@ -227,10 +227,11 @@ function buildJson() {
       { name: "Ground", mesh: 0, translation: [0, -0.1, 0] }
     ],
     meshes,
+    // order == mesh order (Ground, Cube, Sphere): primitives use `material: <mesh index>`.
     materials: [
+      { name: "GroundMaterial", pbrMetallicRoughness: { baseColorFactor: [0.55, 0.55, 0.58, 1], metallicFactor: 0.05, roughnessFactor: 0.9 } },
       { name: "BlinkerMaterial", pbrMetallicRoughness: { baseColorFactor: [0.9, 0.35, 0.1, 1], metallicFactor: 0.1, roughnessFactor: 0.5 }, emissiveFactor: [1, 0.45, 0.1], emissiveStrength: 2.25 },
-      { name: "ClickerMaterial", pbrMetallicRoughness: { baseColorFactor: [0.2, 0.75, 0.35, 1], metallicFactor: 0.1, roughnessFactor: 0.35 } },
-      { name: "GroundMaterial", pbrMetallicRoughness: { baseColorFactor: [0.55, 0.55, 0.58, 1], metallicFactor: 0.05, roughnessFactor: 0.9 } }
+      { name: "ClickerMaterial", pbrMetallicRoughness: { baseColorFactor: [0.2, 0.75, 0.35, 1], metallicFactor: 0.1, roughnessFactor: 0.35 } }
     ],
     shapes: [{ name: "BlinkerBounds", type: "box", box: { size: [1.2, 1.2, 1.2] } }],
     uniqueIds: { blinker: { pointer: "/nodes/1" }, clicker: { pointer: "/nodes/2" } },
@@ -280,7 +281,7 @@ function verify(json, bytes) {
   runtime.bindAdapter({ applyPointer: (pointer, value) => log.push({ pointer, value }) });
   runtime.start();
   for (let i = 0; i < 30; i += 1) runtime.tick(0.05);
-  const pulses = log.filter((l) => l.pointer === "/materials/0/emissiveStrength").map((l) => l.value);
+  const pulses = log.filter((l) => l.pointer === "/materials/1/emissiveStrength").map((l) => l.value);
   assert(pulses.length >= 30, `emissiveStrength should be written every tick (got ${pulses.length})`);
   assert(Math.min(...pulses) >= 0.5 - 1e-6 && Math.max(...pulses) <= 4 + 1e-6, "emissiveStrength left [0.5, 4]");
   assert(Math.max(...pulses) - Math.min(...pulses) > 1, "emissiveStrength does not pulse");
