@@ -36,16 +36,15 @@ export function isGltf21Active(json: unknown): boolean {
 // ---------------------------------------------------------------------------
 
 // Spec (Specification.adoc l.748): not empty; none of  " # * , . : | ? @ < > { } [ ] / \ %  or control chars.
-const UNIQUE_ID_FORBIDDEN = /["#*,.:|?@<>{}[\]/\\%\u0000-\u001f\u007f-\u009f]/;
+const UNIQUE_ID_FORBIDDEN_CHARS = '"#*,.:|?@<>{}[]/\\%';
 
 /** GTF-030: returns an error message when `name` is not a legal unique ID, else `undefined`. */
 export function validateUniqueIdName(name: string): string | undefined {
   if (name.length === 0) return "A unique ID must not be empty.";
-  const match = UNIQUE_ID_FORBIDDEN.exec(name);
-  if (match) {
-    const ch = match[0];
-    const shown = ch.charCodeAt(0) < 32 ? "a control character" : `"${ch}"`;
-    return `A unique ID must not contain ${shown}.`;
+  for (const ch of name) {
+    const code = ch.codePointAt(0)!;
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) return "A unique ID must not contain a control character.";
+    if (UNIQUE_ID_FORBIDDEN_CHARS.includes(ch)) return `A unique ID must not contain "${ch}".`;
   }
   return undefined;
 }
@@ -434,25 +433,26 @@ const EMISSIVE_EXT = "KHR_materials_emissive_strength";
  * `extensionsUsed`/`extensionsRequired` entries. A container is kept as it is.
  */
 export function exportAsGltf21(document: EditorDocument): ConversionResult {
-  const json = deepCloneJson(document.json) as Record<string, any>;
+  const json = deepCloneJson(document.json) as JsonObject;
   const items: ConversionItem[] = [];
-  const nodes: any[] = Array.isArray(json.nodes) ? json.nodes : [];
+  const nodes = asObjectArray(json.nodes);
   nodes.forEach((node, i) => {
-    const ext = node?.extensions?.[VIS_EXT];
-    if (ext && typeof ext === "object") {
+    const extensions = asObject(node.extensions);
+    const ext = asObject(extensions?.[VIS_EXT]);
+    if (extensions && ext) {
       if (typeof ext.visible === "boolean") node.visible = ext.visible;
-      delete node.extensions[VIS_EXT];
-      if (Object.keys(node.extensions).length === 0) delete node.extensions;
+      delete extensions[VIS_EXT];
+      if (Object.keys(extensions).length === 0) delete node.extensions;
       items.push({ code: "GTF-U-VIS", kind: "converted", pointer: `/nodes/${i}`, message: `${VIS_EXT} converted to core visible.` });
     }
   });
-  const materials: any[] = Array.isArray(json.materials) ? json.materials : [];
-  materials.forEach((material, i) => {
-    const ext = material?.extensions?.[EMISSIVE_EXT];
-    if (ext && typeof ext === "object") {
+  asObjectArray(json.materials).forEach((material, i) => {
+    const extensions = asObject(material.extensions);
+    const ext = asObject(extensions?.[EMISSIVE_EXT]);
+    if (extensions && ext) {
       if (typeof ext.emissiveStrength === "number") material.emissiveStrength = ext.emissiveStrength;
-      delete material.extensions[EMISSIVE_EXT];
-      if (Object.keys(material.extensions).length === 0) delete material.extensions;
+      delete extensions[EMISSIVE_EXT];
+      if (Object.keys(extensions).length === 0) delete material.extensions;
       items.push({ code: "GTF-U-EMI", kind: "converted", pointer: `/materials/${i}`, message: `${EMISSIVE_EXT} converted to core emissiveStrength.` });
     }
   });
@@ -462,27 +462,36 @@ export function exportAsGltf21(document: EditorDocument): ConversionResult {
   for (const name of [VIS_EXT, EMISSIVE_EXT]) {
     if (jsonMentionsExtension(json, name)) continue;
     for (const key of ["extensionsUsed", "extensionsRequired"] as const) {
-      if (Array.isArray(json[key]) && json[key].includes(name)) {
-        json[key] = json[key].filter((e: string) => e !== name);
-        if (json[key].length === 0) delete json[key];
+      const list = json[key];
+      if (Array.isArray(list) && list.includes(name)) {
+        const next = list.filter((e) => e !== name);
+        if (next.length === 0) delete json[key];
+        else json[key] = next;
         items.push({ code: "GTF-U-EXT", kind: "converted", pointer: `/${key}`, message: `${name} removed from ${key} (now core).` });
       }
     }
   }
-  const asset = { ...(json.asset ?? {}), version: "2.1", minVersion: "2.1" };
-  json.asset = asset;
+  json.asset = { ...(asObject(json.asset) ?? {}), version: "2.1", minVersion: "2.1" };
   items.push({
     code: "GTF-U-MIN",
     kind: "warning",
     pointer: "/asset/minVersion",
     message: "asset.minVersion is now 2.1: glTF 2.0-only viewers must refuse to load this file."
   });
-  if (nodes.some((n) => n?.externalAsset !== undefined) || Array.isArray(json.files)) {
+  if (nodes.some((n) => n.externalAsset !== undefined) || Array.isArray(json.files)) {
     items.push({ code: "GTF-U-FILES", kind: "kept", pointer: "/files", message: "files / externalAssets are kept as authored." });
   }
   const out = withJson(document.container, JSON.stringify(json));
   const lossy = items.filter((i) => i.kind !== "converted");
   return { bytes: toBytes(writeContainer(out)), json, items, lossy, suffix: "-gltf2.1" };
+}
+
+type JsonObject = Record<string, unknown>;
+function asObject(value: unknown): JsonObject | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as JsonObject) : undefined;
+}
+function asObjectArray(value: unknown): JsonObject[] {
+  return Array.isArray(value) ? value.map((v) => asObject(v) ?? {}) : [];
 }
 
 const POINTER_REWRITES: Array<[RegExp, string]> = [

@@ -17,7 +17,6 @@ import { assertRegionRendersContent } from "./visual-assert.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const SAMPLES = resolve(here, "../samples");
 const FIXTURES = resolve(SAMPLES, "gltf-2.1");
-const SAMPLE_GLB = resolve(SAMPLES, "gltf21-sample.glb");
 const BLINKER = 1;
 const CLICKER = 2;
 
@@ -78,6 +77,7 @@ async function download(page: Page, click: () => Promise<void>): Promise<Buffer>
   return readFileSync((await dl.path())!);
 }
 
+/* eslint-disable @typescript-eslint/no-explicit-any -- the e2e pokes at the parsed document JSON */
 async function docJson(page: Page): Promise<any> {
   return page.evaluate(() => window.__gltfStudioDocumentTest?.getJson());
 }

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- tests poke at parsed JSON documents */
 import { parseContainer, writeContainer } from "@gltfi/gltf";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

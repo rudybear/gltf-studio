@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createThreeRenderHost, type ThreeRenderHost } from "@gltf-studio/engine-three";
 import type { CameraPose, GizmoMode, PickResult } from "@gltf-studio/engine-api";
-import { SceneEdit, type EditorDocument, type TransformFields } from "@gltf-studio/editor-core";
+import { SceneEdit, type TransformFields } from "@gltf-studio/editor-core";
 import { useAppStore, getActivePlayController } from "../../store/app-store";
 import { audioEmitterNodeIndices, audioZoneNodeIndices, boundingVolumeNodeIndices, lightNodeIndices, type GltfJsonShape } from "../../lib/gltf-scene";
 import { resolveExternalFile } from "../../lib/external-files.js";

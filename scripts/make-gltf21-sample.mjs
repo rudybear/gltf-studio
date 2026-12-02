@@ -86,9 +86,6 @@ function f32(arr) {
 function u16(arr) {
   return new Uint8Array(new Uint16Array(arr).buffer);
 }
-function base64FromBytes(bytes) {
-  return Buffer.from(bytes).toString("base64");
-}
 
 
 function buildGraph() {

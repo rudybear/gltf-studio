@@ -183,7 +183,6 @@ export function FilesPanel({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [files.map((f) => f.uri ?? `bv${f.bufferView}`).join("|"), externalFilesRev, audioFolderHandle]);
 
   function grantFolder(): void {
