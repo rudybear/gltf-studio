@@ -109,3 +109,14 @@ finish — then enter play mode and click the cork.
 See `e2e/champagne.spec.ts` for scripted coverage of this asset (gallery card, scene tree, a real
 viewport click on Cork under both the interpreter and compiled engines, graph canvas at its real
 node count, and script-tab decompile).
+
+## samples/gltf21-sample.glb
+
+The "glTF 2.1 sample" starter-gallery card's asset (`specs/gltf-2-1.md` GTF-080): a GLBv3 whose
+JSON is glTF 2.1 (`asset.minVersion` 2.1) — an orange emissive **Blinker** cube (core `visible`, a
+`boundingVolume`, unique IDs), a green **Clicker** sphere and a ground. The graph pulses
+`/materials/1/emissiveStrength` every tick and flips `/nodes/1/visible` when the Clicker is
+selected in Play. Regenerate with `pnpm gltf21-sample` (`--check` exits 1 when the committed file is
+stale); the generator validates it (graph, `validateGltf21`, GV170-free pointers, a headless runtime
+run) before writing. `samples/gltf-2.1/` is a copy of `gltf-interactivity`'s `fixtures/gltf-2.1`
+used by the unit/browser/e2e tests.
