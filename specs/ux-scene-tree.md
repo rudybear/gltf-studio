@@ -53,7 +53,7 @@ Prefix: `UX`. This file owns the `UX-2xx` block.
 
 ### Asset browser
 
-- [UX-210] (active) The asset browser has exactly four tabs — Meshes, Materials, Audio Clips, Animations — with one active at a time; the Meshes/Materials/Animations tabs list the document's actual owned entries (e.g. a mesh shared by two scene nodes appears once, not once per referencing node).
+- [UX-210] (active) The asset browser has exactly seven tabs — Meshes, Materials, Audio Clips, Animations, then (glTF 2.1, `GTF-025`/`GTF-052`/`GTF-033`, adopted from the existing tab pattern, pending owner UX review) Shapes, Files and IDs — with one active at a time; the Meshes/Materials/Animations tabs list the document's actual owned entries (e.g. a mesh shared by two scene nodes appears once, not once per referencing node).
 - [UX-211] (active) Clicking a Meshes/Materials/Animations row is a deliberate "inspect this" action: it force-switches the bottom dock to the Data tab at that entry's pointer (`/meshes/{i}`, `/materials/{i}`, `/animations/{i}`) — unlike scene-tree/viewport selection (`UX-202`), which updates the Data tab passively.
 - [UX-212] (active) Each Animations row has its own preview (`▶`) control that plays a brief preview of that clip without changing the current selection or switching the bottom dock tab.
 
@@ -64,6 +64,11 @@ Prefix: `UX`. This file owns the `UX-2xx` block.
 - [UX-220] (active) Each row's delete ("✕") control calls `SceneEdit.removeAudioClip` (`DOC-066`) — BLOCKED (disabled, with a tooltip naming the exact usage count) when any `sources[]` entry still references the clip, mirroring the Variables panel's own delete-blocked-when-used precedent (`specs/document-model.md`'s `DOC-055`) one asset kind over.
 - [UX-221] (active) Clicking an Audio Clips row does NOT force-switch the bottom dock to the Data tab the way a Meshes/Materials/Animations row does (`UX-211`) — RESOLVES this file's own `OPEN(UX-asset-audio-tab-tbd)`: a clip's row already carries its own real management actions (Import/Add-by-reference/Embed/Delete/preview, `UX-218`..`220`) richer than the Data tab's read-only property view would add, so extending the Data tab's deliberately-narrow `resolveDataContainer`-style addressing (`specs/ux-data-tab.md`'s own "Open questions" note) to a nested extension-array shape was judged not worth the complexity for what it would show beyond what's already visible here. Whether/how a clip becomes independently Data-tab-addressable remains open only in the narrower sense that nothing currently blocks a future PR from adding it — it is not needed for clip management to be complete.
 - [UX-222] (active) The "+ Add" menu's "Audio Emitter" entry (`UX-205`/`UX-206`) becomes a submenu (mirroring `UX-206`'s own Mesh ▸ Cube/Sphere/Plane precedent — still ONE top-level entry for `UX-205`'s "exactly five" count): "New (silent placeholder)" (unchanged prior behavior) plus one entry per existing document `audio[]` clip, wiring `SceneEdit.addAudioEmitterNode`'s `opts.audioIndex` (real at the factory level since `DOC-062`, unwired at this call site until now) — choosing an existing clip creates the emitter+source+node chain bound to that clip instead of generating a fresh silent-WAV placeholder.
+
+### glTF 2.1 external assets (adopted from existing patterns, pending owner UX review; see specs/gltf-2-1.md)
+
+- [UX-223] (active) A scene-tree row whose node carries `externalAsset` shows an `ext` badge and an "Open referenced asset" button, and — beneath the row, unless an ancestor is collapsed — the loaded nested asset's default-scene subtree as read-only, non-selectable rows (nested external assets recurse); an unresolved reference shows a warning badge and one explicit "not resolved" row instead of a subtree (`GTF-050`, `GTF-051`).
+- [UX-224] (active) The Shapes, Files and IDs tabs (`UX-210`) are the Assets panel's glTF 2.1 surfaces: Shapes lists/edits/adds/removes `shapes[]` (`GTF-025`), Files lists `files[]` with resolved state, "Select files…", "Grant folder access…" and per-file Open (`GTF-052`, `GTF-051`), IDs edits `uniqueIds` (`GTF-033`).
 
 ## Implementation notes (M8/Phase 2)
 
