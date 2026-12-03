@@ -71,6 +71,7 @@ import { resolveUrisFromDirectory, type DirectoryHandleLike } from "@gltf-studio
 import { buildEmptySceneGlb } from "../lib/empty-scene.js";
 import { createAutosaveScheduler, tryCaptureThumbnail } from "../lib/autosave.js";
 import { checkoutProject, readLastProjectId, rememberLastProjectId } from "../lib/project-lifecycle.js";
+import { withSpecCorrectHandlers } from "../lib/legacy-export.js";
 import { buildShareLink, decodeShareLink, readShareHash } from "../lib/share.js";
 import { buildBreakpointEmitView, resolveBreakpointLine } from "../lib/script-breakpoints.js";
 
@@ -2484,7 +2485,7 @@ export const useAppStore = create<AppState>((set, get) => {
       return;
     }
     try {
-      const result = target === "gltf-2.0-extensions" ? exportAsGltf20(history.document) : exportAsGltf21(history.document);
+      const result = target === "gltf-2.0-extensions" ? exportAsGltf20(withSpecCorrectHandlers(history.document)) : exportAsGltf21(withSpecCorrectHandlers(history.document));
       const base = (projectName || "untitled").trim() || "untitled";
       const filename = `${base}${result.suffix}.glb`;
       const blob = new Blob([result.bytes as BlobPart], { type: "model/gltf-binary" });
@@ -2507,7 +2508,7 @@ export const useAppStore = create<AppState>((set, get) => {
     if (!history) return;
 
     try {
-      const result = save(history.document);
+      const result = save(withSpecCorrectHandlers(history.document));
       const isGlb = result.document.container.kind === "glb";
       const filename = `${(projectName || "untitled").trim() || "untitled"}.${isGlb ? "glb" : "gltf"}`;
       const blob = new Blob([result.report.bytes as BlobPart], { type: isGlb ? "model/gltf-binary" : "model/gltf+json" });
@@ -2743,7 +2744,7 @@ export const useAppStore = create<AppState>((set, get) => {
     const filename = `${(projectName || "untitled").trim() || "untitled"}.glb`;
     set({ shareDialog: { status: "building", filename } });
     try {
-      const result = save(history.document);
+      const result = save(withSpecCorrectHandlers(history.document));
       const bytes = result.report.bytes as Uint8Array;
       const blob = new Blob([bytes as BlobPart], { type: "model/gltf-binary" });
       const link = await buildShareLink(bytes, window.location.href);
