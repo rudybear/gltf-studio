@@ -1,4 +1,5 @@
 export * from "./audio-graph-edit.js";
+export * from "./audio-object-model.js";
 export * from "./command.js";
 export * from "./document.js";
 export * from "./edit-fragments.js";

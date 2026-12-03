@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { getBufferBytes, parseContainer } from "@gltfi/gltf";
 import { InteractivityRuntime, resolveGraph, validateExtension } from "@gltfi/runtime";
+import { AUDIO_OBJECT_MODEL_ROWS } from "@gltf-studio/editor-core";
 
 const samplesDir = resolve(dirname(fileURLToPath(import.meta.url)), "../../../samples");
 
@@ -34,7 +35,7 @@ describe("starter gallery assets are spec-valid KHR_interactivity (PC-012)", () 
         expect((json.asset as { minVersion?: string }).minVersion).toBe("2.1");
       }
       const graph = resolveGraph(json);
-      const runtime = new InteractivityRuntime(graph, json, bin);
+      const runtime = new InteractivityRuntime(graph, json, bin, { objectModelExtensions: [...AUDIO_OBJECT_MODEL_ROWS] });
       runtime.bindAdapter({ applyPointer: () => undefined });
       runtime.start();
       runtime.tick(1 / 60);

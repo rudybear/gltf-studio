@@ -806,7 +806,7 @@ packages:
     version: 0.0.1
 
   '@gltfi/kernel@file:vendor/gltfi-kernel-0.0.1.tgz':
-    resolution: {integrity: sha512-Jobp/IJcp8xxPdKfxdokSoN25yutJV6wWG112Dg+mIsHCpZFEfakdwMAdKmRAA+lHNwjdBsOC7NOKd8vrnsobg==, tarball: file:vendor/gltfi-kernel-0.0.1.tgz}
+    resolution: {integrity: sha512-M9xI0VBXqW9lGNNU/3kS6tJ73D2ZlGj0cEMWd6NBPMMDFKPNZLFB6qr/0mCG2UlBTa2bFK9kZT9WMS84V8RWCA==, tarball: file:vendor/gltfi-kernel-0.0.1.tgz}
     version: 0.0.1
 
   '@gltfi/parse-ts@file:vendor/gltfi-parse-ts-0.0.1.tgz':
@@ -814,22 +814,22 @@ packages:
     version: 0.0.1
 
   '@gltfi/runtime-lib@file:vendor/gltfi-runtime-lib-0.0.1.tgz':
-    resolution: {integrity: sha512-syAdMp/vuc3+CurCWkiE6qa+DvKFGHa/7LzJj2K6JQ+SP0R0hKhuup0PcGarF6jVFitkTbGTKm+2ttMeLftSFQ==, tarball: file:vendor/gltfi-runtime-lib-0.0.1.tgz}
+    resolution: {integrity: sha512-9MPpU6GCu80HqQWN1aDpnLO+F62t6ejAyh19ZAMbH9z6mVlcmINv7D8q4mBENik1KyzPaWU/NGifLxbreyimWw==, tarball: file:vendor/gltfi-runtime-lib-0.0.1.tgz}
     version: 0.0.1
 
   '@gltfi/runtime@file:vendor/gltfi-runtime-0.3.0.tgz':
-    resolution: {integrity: sha512-R0Jz/pYVlIq3+Y/E7sQH+m/XSZUJgyC6nFmHJQjRBQ8TPx5ZpERzcovSvGC5B5Vo2IsRb5ri4k4JVDEhO82Qxg==, tarball: file:vendor/gltfi-runtime-0.3.0.tgz}
+    resolution: {integrity: sha512-i9LtnAWUHRGBJXQ1QEiO73i9aldzZ01dkVnMZvOKl+hVpOx4v3owNuK4UOTiDMBGZpamIiq7MqSf7B6Ya/41Xg==, tarball: file:vendor/gltfi-runtime-0.3.0.tgz}
     version: 0.3.0
 
   '@gltfi/three-adapter@file:vendor/gltfi-three-adapter-0.2.0.tgz':
-    resolution: {integrity: sha512-l2zB/IQhWmrnmQGUWPRVoEs9AjeH0Ei1ueLBRybGOx4N+otsAzt0B+b7zTtAI/YURy/RljQgtIcYXy0i0+tTXw==, tarball: file:vendor/gltfi-three-adapter-0.2.0.tgz}
+    resolution: {integrity: sha512-dclMUsQd8CqZP0LQ90CvVadL4XaYpzVwZ7M+c6ouo1hlyaLjVMWU/zsE/4HLylPUss+aGkfgIpKxc/A+CFYPuA==, tarball: file:vendor/gltfi-three-adapter-0.2.0.tgz}
     version: 0.2.0
     engines: {node: '>=18'}
     peerDependencies:
       three: '>=0.180.0'
 
   '@gltfi/verify@file:vendor/gltfi-verify-0.0.1.tgz':
-    resolution: {integrity: sha512-3gup0ixlzvXxV1Oy95IkU/Xvrvj6FOlybreQ9ajoEbZFYLtBOlRsJguOuJkbfL9/J0OsnVSschuj5ucPU8LduA==, tarball: file:vendor/gltfi-verify-0.0.1.tgz}
+    resolution: {integrity: sha512-9uc77uZ+YUI9pmY6xM052l2cVcgJZ2qtffND+OrdOQApVwhawIFsC+jsbtInTHf7n/50rrGbvoDve/IBS3QBZQ==, tarball: file:vendor/gltfi-verify-0.0.1.tgz}
     version: 0.0.1
 
   '@humanfs/core@0.19.2':

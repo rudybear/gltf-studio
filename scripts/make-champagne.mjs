@@ -70,6 +70,7 @@ import { parseModule } from "@gltfi/parse-ts";
 import { exportGraph } from "@gltfi/ir";
 import { validateGraph } from "@gltfi/verify";
 import { resolveGraph, InteractivityRuntime } from "@gltfi/runtime";
+import { audioObjectModelRows } from "./audio-om-rows.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..");
@@ -722,7 +723,7 @@ function verifyBehavioral(json) {
 
   const resolved = resolveGraph(json);
   const pointerLog = [];
-  const runtime = new InteractivityRuntime(resolved, json, null);
+  const runtime = new InteractivityRuntime(resolved, json, null, { objectModelExtensions: audioObjectModelRows });
   runtime.bindAdapter({
     applyPointer(pointer, value) {
       pointerLog.push({ pointer, value });

@@ -89,6 +89,8 @@ Prefix: `AG`.
 
 - `packages/agent-shared/src/validate.ts` (`validateProposalGraph`) now calls `importGraph(graph, { validate: false })`: a copilot proposal is judged by the structural `@gltfi/verify` `validateGraph` it already ran (which carries the same validation rules and reports them as findings), so the import step must not throw a second time on the same defects; import/`checkModule` diagnostics are still reported. The mock/LLM/shared test fixtures were normalised to the wire form (no empty `variables`/`events`, no empty `flows`) since the validator now rejects those. No requirement change.
 
+- Note (2026-12-02): `validateProposalGraph` additionally runs `@gltfi/verify`'s `validateGraphPointers` with Studio's registered draft audio rows (`AUDIO_OBJECT_MODEL_ROWS`, specs/engine-api.md `AH-004`) so a proposal writing `sources/{}/playing` stays finding-free and a typo'd pointer surfaces as a `GV173` warning finding.
+
 ## Open questions
 
 - OPEN(AG-preview-render-tbd): whether an accepted-but-not-yet-applied proposal's diff previews in the viewport as a "ghost" overlay of the resulting scene state, or only as a list/text diff alongside the Copilot panel, is deferred to UX freeze; this spec requires a diff be previewable and rejectable (per `docs/adr/0004`) but does not pin down its rendering.

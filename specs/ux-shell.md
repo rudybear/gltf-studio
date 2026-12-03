@@ -606,6 +606,8 @@ process.
   the full scene layout and geometry notes (a hand-rolled ring-segment lathe for the bottle/cork
   profiles, a synthesized three-layer "cork pop" WAV, deterministic via a seeded PRNG).
 
+- Implementation note (2026-12-02, no shell behaviour change): `packages/app/src/lib/default-assets.test.ts` builds its headless `InteractivityRuntime` with `AUDIO_OBJECT_MODEL_ROWS` (the runtime's strict Object Model gate treats the draft audio pointers, e.g. the champagne starter's `sources/{i}/playing` trigger, as invalid unless registered; specs/engine-api.md `AH-004`).
+
 ## Open questions
 
 - OPEN(UX-history-jump-tbd): `UX-108` specifies listing every history entry with the current one

@@ -4,10 +4,14 @@
 // `/materials/{}/emissiveStrength`) in an asset below `minVersion` 2.1 passes
 // load-time validation yet the pointer never resolves at runtime. This runs
 // `@gltfi/kernel`'s `validateGraphPointers` (GV170 gated-pointer warning,
-// GV171 type mismatch, GV172 write to a read-only pointer) over every graph
+// GV171 type mismatch, GV172 write to a read-only pointer, plus the table pass
+// GV173 unknown pointer / GV174 type mismatch / GV175 read-only write, against
+// the built-in Object Model AND the draft audio rows Studio registers, see
+// editor-core's AUDIO_OBJECT_MODEL_ROWS) over every graph
 // so Play can SURFACE them (Console) without blocking the run: they are
 // warnings about asset/graph compatibility, not spec-invalid graphs.
 import { validateGraphPointers } from "@gltfi/kernel";
+import { AUDIO_OBJECT_MODEL_ROWS } from "@gltf-studio/editor-core";
 
 export interface PointerWarning {
   severity: "error" | "warning" | "info";
@@ -23,7 +27,7 @@ export function collectPointerWarnings(documentJson: unknown): PointerWarning[] 
   if (!Array.isArray(graphs)) return [];
   return graphs.flatMap((graph, index) => {
     try {
-      return validateGraphPointers(graph, documentJson, index) as PointerWarning[];
+      return validateGraphPointers(graph, documentJson, index, { objectModelExtensions: [...AUDIO_OBJECT_MODEL_ROWS] }) as PointerWarning[];
     } catch {
       return []; // an unusable graph is PC-012's concern, not this pass's
     }

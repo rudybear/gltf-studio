@@ -93,6 +93,8 @@ activates them).
 - DECISION: for a document that has BOTH `visible` and `KHR_node_visibility`, effective visibility is core AND extension (the runtime's rule); the Inspector toggle edits only the form matching minVersion.
 - UNVERIFIED: converting animation `visible` channels / `KHR_animation_pointer` visibility targets between the two forms is limited to rewriting pointer strings (GTF-042); the accessor encoding (uint8 SCALAR) is kept unchanged, matching `downlevelTo20`'s own upstream open question.
 
+- Note (2026-12-02): `collectPointerWarnings` (GTF-062) now also runs the Object Model table pass of `validateGraphPointers` against the built-in table plus Studio's registered draft audio rows (`AUDIO_OBJECT_MODEL_ROWS`, specs/engine-api.md `AH-004`): `GV173` (unknown pointer), `GV174` (type mismatch), `GV175` (write to a read-only pointer), all surfaced as Console warnings and never blocking Play.
+
 ## Open questions
 
 - OPEN(GTF-sidecar-tbd): persisting the sibling files of an imported external-asset document (today ephemeral, GTF-006) would need a storage-provider addition.

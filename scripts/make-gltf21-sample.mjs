@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import { writeContainer, parseContainer, validateGltf21 } from "@gltfi/gltf";
 import { validateGraph, validateGraphPointers } from "@gltfi/verify";
 import { resolveGraph, InteractivityRuntime } from "@gltfi/runtime";
+import { audioObjectModelRows } from "./audio-om-rows.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT_PATH = join(here, "..", "samples", "gltf21-sample.glb");
@@ -273,7 +274,7 @@ function verify(json, bytes) {
   const pointerDiagnostics = validateGraphPointers(graph, json, 0);
   assert(pointerDiagnostics.length === 0, `validateGraphPointers: ${JSON.stringify(pointerDiagnostics)}`);
 
-  const runtime = new InteractivityRuntime(resolveGraph(json), json, null);
+  const runtime = new InteractivityRuntime(resolveGraph(json), json, null, { objectModelExtensions: audioObjectModelRows });
   const log = [];
   runtime.bindAdapter({ applyPointer: (pointer, value) => log.push({ pointer, value }) });
   runtime.start();

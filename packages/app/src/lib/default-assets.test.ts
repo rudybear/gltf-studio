@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parseContainer, writeContainer, type Container } from "@gltfi/gltf";
 import { InteractivityRuntime, isInteractivityValidationError, resolveGraph, validateExtension } from "@gltfi/runtime";
-import { createDocument, HistoryStack, save, type Command, type EditorDocument } from "@gltf-studio/editor-core";
+import { AUDIO_OBJECT_MODEL_ROWS, createDocument, HistoryStack, save, type Command, type EditorDocument } from "@gltf-studio/editor-core";
 import {
   MockAgentProvider,
   buildBehaviorNeutralProposalForTests,
@@ -70,7 +70,7 @@ function expectValidAndRuns(json: Record<string, unknown>, bin: Uint8Array | nul
   const result = validateExtension(ext);
   expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
   expect(result.ok).toBe(true);
-  const runtime = new InteractivityRuntime(resolveGraph(json), json, bin);
+  const runtime = new InteractivityRuntime(resolveGraph(json), json, bin, { objectModelExtensions: [...AUDIO_OBJECT_MODEL_ROWS] });
   runtime.bindAdapter({ applyPointer: () => undefined });
   runtime.start();
   runtime.tick(1 / 60);

@@ -58,6 +58,7 @@ import { fileURLToPath } from "node:url";
 import { writeContainer, parseContainer } from "@gltfi/gltf";
 import { validateGraph } from "@gltfi/verify";
 import { resolveGraph, InteractivityRuntime } from "@gltfi/runtime";
+import { audioObjectModelRows } from "./audio-om-rows.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..");
@@ -506,7 +507,7 @@ function verifyStructural(json) {
 function verifyBehavioral(json) {
   const graph = resolveGraph(json);
   const pointerLog = [];
-  const runtime = new InteractivityRuntime(graph, json, null);
+  const runtime = new InteractivityRuntime(graph, json, null, { objectModelExtensions: audioObjectModelRows });
   runtime.bindAdapter({
     applyPointer(pointer, value) {
       pointerLog.push({ pointer, value });

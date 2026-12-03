@@ -13,9 +13,9 @@
 // ever added, could run outside a browser entirely. Duplicating this one
 // small pipeline is an accepted, deliberate tradeoff for that boundary.
 import { checkModule, importGraph, type Diagnostic, type Graph as IRGraph } from "@gltfi/ir";
-import { validateGraph, type VGraph } from "@gltfi/verify";
+import { validateGraph, validateGraphPointers, type VGraph } from "@gltfi/verify";
 import type { ValidationReport } from "@gltf-studio/engine-api";
-import { getIn } from "@gltf-studio/editor-core";
+import { AUDIO_OBJECT_MODEL_ROWS, getIn } from "@gltf-studio/editor-core";
 
 function toFinding(d: Diagnostic, graphIndex: number): ValidationReport["findings"][number] {
   return {
@@ -54,6 +54,13 @@ export function validateProposalGraph(json: unknown, graphIndex: number): Valida
   };
 
   safe("structural validator", () => validateGraph(graph as VGraph).diagnostics);
+  // Asset-aware Object Model pass: the built-in table plus the draft audio rows
+  // Studio registers on every runtime (editor-core's AUDIO_OBJECT_MODEL_ROWS), so a
+  // proposal that writes `sources/{}/playing` is clean and a typo'd pointer is flagged
+  // (GV173) before the user accepts it.
+  safe("pointer validator", () =>
+    validateGraphPointers(graph, json, graphIndex, { objectModelExtensions: [...AUDIO_OBJECT_MODEL_ROWS] }) as unknown as Diagnostic[]
+  );
 
   let irModule: ReturnType<typeof importGraph>["module"] | undefined;
   safe("import", () => {

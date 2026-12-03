@@ -25,6 +25,7 @@ import type { EngineInteractive } from "@gltfi/runtime";
 import { importGraph, checkModule, type Graph as IrGraph, type IRModule } from "@gltfi/ir";
 import { emitModule, EmitError } from "@gltfi/emit-ts";
 import { buildEmitView } from "@gltf-studio/script-panel/emit-view";
+import { AUDIO_OBJECT_MODEL_ROWS } from "@gltf-studio/editor-core";
 import type { EngineFactory, EngineInteractive as CompiledEngine } from "@gltfi/runtime-lib";
 import type { ActiveCameraState, EngineKind } from "@gltf-studio/engine-api";
 import { debugVirtualSourceUrl } from "./debug-source.js";
@@ -82,7 +83,7 @@ export async function createEngineHost(
   // (diagnostics[]) for a spec-invalid graph; it propagates unchanged, before any engine exists.
   const graph = resolveGraphOrThrow(documentJson);
   if (kind === "interpreter") {
-    const runtime = new InteractivityRuntime(graph, documentJson, binary ?? null);
+    const runtime = new InteractivityRuntime(graph, documentJson, binary ?? null, { objectModelExtensions: [...AUDIO_OBJECT_MODEL_ROWS] });
     runtime.bindAdapter({ applyPointer: fanOut });
     if (initialCamera) runtime.setActiveCamera(initialCamera.position, initialCamera.rotation, initialCamera.projection);
     return {
@@ -186,7 +187,7 @@ async function buildCompiledEngine(
     if (typeof mod.default !== "function") {
       throw new Error("PlayController.start: compiled module has no default-exported EngineFactory.");
     }
-    return mod.default({ gltf: documentJson, glbBin: binary, onPointerSet: fanOut, activeCamera: initialCamera ?? null });
+    return mod.default({ gltf: documentJson, glbBin: binary, onPointerSet: fanOut, activeCamera: initialCamera ?? null, objectModelExtensions: [...AUDIO_OBJECT_MODEL_ROWS] });
   } finally {
     URL.revokeObjectURL(blobUrl);
   }
