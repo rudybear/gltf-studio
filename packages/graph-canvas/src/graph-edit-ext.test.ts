@@ -179,7 +179,7 @@ describe("setHandlerStopPropagation / migrateLegacyStopPropagation (UX-513)", ()
     const removed = setHandlerStopPropagation(withStop, 0, 0, false)!;
     const after = graphOf(applyPatches(withStop.json, removed.patches));
     expect(after.nodes).toHaveLength(1);
-    expect((after.nodes[0] as { flows?: Record<string, unknown> }).flows ?? {}).toEqual({});
+    expect(after.nodes[0]).not.toHaveProperty("flows"); // no empty `flows` object (GV153)
   });
 
   it("migrates legacy configuration.stopPropagation: true -> node form + strips the key, in one undoable command", () => {

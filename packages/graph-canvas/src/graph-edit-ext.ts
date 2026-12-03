@@ -248,6 +248,15 @@ function removeStopSteps(document: EditorDocument, graphIndex: number, stopIndex
         steps.push((doc) => GraphEdit.connectFlow(doc, graphIndex, n, socket, target.node, target.socket));
       } else {
         steps.push((doc) => GraphEdit.disconnect(doc, graphIndex, n, socket, "flow"));
+        // The spec forbids an empty `flows` object (GV153): drop the key once its last socket is gone.
+        steps.push((doc) => {
+          const flows = getIn(doc.json, [...graphPath(graphIndex), "nodes", n, "flows"].map(String));
+          if (flows && typeof flows === "object" && Object.keys(flows).length === 0) {
+            const frag = deletePathFragment(doc.json, [...graphPath(graphIndex), "nodes", n, "flows"]);
+            return { id: "drop-empty-flows", label: "", patches: frag.patches, inverse: frag.inverse };
+          }
+          return { id: "noop", label: "", patches: [], inverse: [] };
+        });
       }
     }
   });
