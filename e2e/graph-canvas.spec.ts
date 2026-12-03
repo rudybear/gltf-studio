@@ -599,7 +599,7 @@ test.describe("behavior-graph canvas — port handle/label overlap regression", 
   }) => {
     // event/onSelect (KHR_interactivity registry): its value-out ports include
     // "selectionRayOrigin" (18 chars) — the longest output-socket name in the whole op registry, and
-    // "selectedNodeIndex"/"controllerIndex" close behind, giving several real long labels in one node
+    // "controllerIndex" close behind, giving several real long labels in one node
     // rather than a synthetic string.
     await page.getByTestId("gcanvas.palette.search").fill("event/onSelect");
     await page.getByTestId("gcanvas.palette.op.event/onSelect").click();
@@ -612,7 +612,6 @@ test.describe("behavior-graph canvas — port handle/label overlap regression", 
       for (const handleTestId of [
         "gcanvas.handle.2.flow-out:out",
         "gcanvas.handle.2.value-out:selectedNode",
-        "gcanvas.handle.2.value-out:selectedNodeIndex",
         "gcanvas.handle.2.value-out:controllerIndex",
         "gcanvas.handle.2.value-out:selectionPoint",
         "gcanvas.handle.2.value-out:selectionRayOrigin",

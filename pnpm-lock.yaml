@@ -794,7 +794,7 @@ packages:
     version: 0.0.1
 
   '@gltfi/emit-ts@file:vendor/gltfi-emit-ts-0.0.1.tgz':
-    resolution: {integrity: sha512-gKV4shCM9FUg+22Xqm78DndU0rMITNUNTZex7HcPOjU5Pmm2K6udu9MX24myoPhJ8xxD50L41WS+UeL1bM2dNg==, tarball: file:vendor/gltfi-emit-ts-0.0.1.tgz}
+    resolution: {integrity: sha512-VMG/V0VY8W1L9VGSOaytD9L4m/8rqvg6Fat/b9yfNGp5nRvMB06vzOBAzyzfOcv4VmnCGEShOXSEPVwio/unqg==, tarball: file:vendor/gltfi-emit-ts-0.0.1.tgz}
     version: 0.0.1
 
   '@gltfi/gltf@file:vendor/gltfi-gltf-0.0.1.tgz':
@@ -802,23 +802,23 @@ packages:
     version: 0.0.1
 
   '@gltfi/ir@file:vendor/gltfi-ir-0.0.1.tgz':
-    resolution: {integrity: sha512-0dTtAgXAxu7g5wWaPq0oNMGG3NFdDJGdgR8NYOqC2PKcVj2bUiv/Fz+ivlZRoAIygYhWy8bJi61VUyvW9LnRAA==, tarball: file:vendor/gltfi-ir-0.0.1.tgz}
+    resolution: {integrity: sha512-7Mctm95P3+NXtEHwBcy4UNJp/thD9Tcn/gPaygUSFm1m3qxwlJJwMTYPDI48cCjqn01zjj0dhY1/vE7gSrCZKg==, tarball: file:vendor/gltfi-ir-0.0.1.tgz}
     version: 0.0.1
 
   '@gltfi/kernel@file:vendor/gltfi-kernel-0.0.1.tgz':
-    resolution: {integrity: sha512-ocsqaoX0Rx0QbM8vY2SacqSQyQiTseKWByrf2DevU0gBAxHK6GoxJrzpq2em85EbY3iRz3QP4i8TOAyl4logIw==, tarball: file:vendor/gltfi-kernel-0.0.1.tgz}
+    resolution: {integrity: sha512-ONMis1nxXdX7FS0PiJmkMMaWKToslmAOEYXljTSz85xm/Ci52qZDE4GZE17Q3JLo02BYk0pGTIfb8fcC4rkacA==, tarball: file:vendor/gltfi-kernel-0.0.1.tgz}
     version: 0.0.1
 
   '@gltfi/parse-ts@file:vendor/gltfi-parse-ts-0.0.1.tgz':
-    resolution: {integrity: sha512-tlQhIi6GTC/qrDK2DqQMQX7CenPIUNOb2FSIjh+QhABnOpJ7NBSb2BvTSiWQ/QG1zsvnLYRDl90r4DZHQzh+cQ==, tarball: file:vendor/gltfi-parse-ts-0.0.1.tgz}
+    resolution: {integrity: sha512-nOfWMW2tOdZaUC81VvtFCFu1RGwwRWIOpxtgC9iJAglaGLrIy6h1Zo1HgyYnkLG955ULnGVruk3u9s06WjpscA==, tarball: file:vendor/gltfi-parse-ts-0.0.1.tgz}
     version: 0.0.1
 
   '@gltfi/runtime-lib@file:vendor/gltfi-runtime-lib-0.0.1.tgz':
-    resolution: {integrity: sha512-l93brpQfhO3CwXZrz0qIgey+P2BkyIAxmrWilM+3qiuWqiNOi65/FsuGNVNlNQ71jimJbizI+a+sNzP5XAFC2Q==, tarball: file:vendor/gltfi-runtime-lib-0.0.1.tgz}
+    resolution: {integrity: sha512-sT67Qjkh89l44fxtU4VeTTiSgaxRmq+B2yTqUzykY5zUkfRiORBGgtB3pu9FEDOw9iWpUkjdCjv/ceZOXOjQLA==, tarball: file:vendor/gltfi-runtime-lib-0.0.1.tgz}
     version: 0.0.1
 
   '@gltfi/runtime@file:vendor/gltfi-runtime-0.3.0.tgz':
-    resolution: {integrity: sha512-o4JofBnE6MF3Oi+cGLtp1cGvJP/Tvgar5FjoD92q0BrhsZxAaWfYcxB+838TZkygg1I+unktqSMWHdop4Uyj6Q==, tarball: file:vendor/gltfi-runtime-0.3.0.tgz}
+    resolution: {integrity: sha512-zvrtmpf72W/0wavF9EkM/3fPUm5DzUtV1Sw+NBAbFpCSMNggVvH5y76L1ZGSVJ72fEhW4xNq3SMIH3Um3IELeg==, tarball: file:vendor/gltfi-runtime-0.3.0.tgz}
     version: 0.3.0
 
   '@gltfi/three-adapter@file:vendor/gltfi-three-adapter-0.2.0.tgz':
@@ -829,7 +829,7 @@ packages:
       three: '>=0.180.0'
 
   '@gltfi/verify@file:vendor/gltfi-verify-0.0.1.tgz':
-    resolution: {integrity: sha512-f+iA7zZ2wmuPXuTkZaZ9tfZ1xViNO4P9Fz+sfQgUY/HdI5fuOXzx2bBHL+ys/ryPgdZur/yWVzgcZfTrDp47dg==, tarball: file:vendor/gltfi-verify-0.0.1.tgz}
+    resolution: {integrity: sha512-Op70nvPw4r+tcDa8rT0Wgrd94NzEEREEAN6DlNFjEphAAdNTx5EpAeXoyghnOZjOPQhM9yZ2eYnPuVsVFzcgsg==, tarball: file:vendor/gltfi-verify-0.0.1.tgz}
     version: 0.0.1
 
   '@humanfs/core@0.19.2':

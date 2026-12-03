@@ -119,14 +119,19 @@ describe("mapGraph: event/send_and_receive fixture", () => {
     expect(node.subtitle).toBe("_eventWithoutParametersb6d646f8-2845-4396-bf78-97c3d53c1870");
   });
 
-  it("gives event/send and event/receive nodes their fixed spec-declared value ports", () => {
-    const receiveNode = mapped.nodes.find((n) => n.op === "event/receive");
-    expect(receiveNode).toBeDefined();
-    findPort(receiveNode!, "value-out", "boolParameter");
-    findPort(receiveNode!, "value-out", "intParameter");
-    findPort(receiveNode!, "value-out", "floatParameter");
-    findPort(receiveNode!, "value-out", "expectedDuration");
-    expect(findPort(receiveNode!, "value-out", "boolParameter").type).toBe("bool");
+  it("gives event/send and event/receive nodes value ports derived from the event declaration (spec L5046-L5088)", () => {
+    // The registry no longer hard-codes payload sockets; they come from
+    // events[configuration.event].values.
+    const declaresParams = (n: (typeof mapped.nodes)[number]) =>
+      Object.keys(graph.events?.[n.raw.configuration?.event?.value[0] as number]?.values ?? {}).includes("boolParameter");
+    const withParams = mapped.nodes.find((n) => n.op === "event/receive" && declaresParams(n));
+    expect(withParams).toBeDefined();
+    expect(findPort(withParams!, "value-out", "boolParameter").type).toBe("bool");
+    expect(findPort(withParams!, "value-out", "intParameter").type).toBe("int");
+    expect(findPort(withParams!, "value-out", "floatParameter").type).toBe("float");
+    const send = mapped.nodes.find((n) => n.op === "event/send" && declaresParams(n));
+    expect(send).toBeDefined();
+    expect(findPort(send!, "value-in", "intParameter").type).toBe("int");
   });
 });
 

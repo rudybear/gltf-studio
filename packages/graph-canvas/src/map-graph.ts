@@ -398,6 +398,28 @@ export function mapGraph(graph: InteractivityGraph, graphIndex = 0): MappedGraph
     }
   });
 
+  // -- custom event payload sockets (event/send inputs, event/receive outputs) --
+  // KHR_interactivity spec L4548-L4635 / L5046-L5088: these sockets are defined
+  // ONLY by the custom event declaration events[configuration.event].values
+  // (the registry no longer hard-codes boolParameter/intParameter/...), so
+  // their names and types are read from the graph here.
+  const eventPayload = new Map<number, Array<{ name: string; type: string | undefined }>>();
+  nodes.forEach((node, i) => {
+    const op = declarations[node.declaration]?.op;
+    if (op !== "event/send" && op !== "event/receive") return;
+    const idx = configInt(node, "event");
+    const values = idx === undefined ? undefined : events[idx]?.values;
+    if (!values) return;
+    const list = Object.entries(values).map(([name, v]) => ({
+      name,
+      type: signatureOf(graph, v?.type, warnings, `node ${i} event value ${name}`)
+    }));
+    eventPayload.set(i, list);
+    for (const { name, type } of list) {
+      if (type) portType.set(key(i, op === "event/send" ? "value-in" : "value-out", name), type as TypeSig);
+    }
+  });
+
   // -- spec-driven concrete (non-generic) socket types ----------------------
   // Only sockets whose declared type is the SAME concrete type across every
   // overload row are safe to preset here (e.g. math/eq's "value" output is
@@ -499,9 +521,11 @@ export function mapGraph(graph: InteractivityGraph, graphIndex = 0): MappedGraph
 
     const valueInNames = new Set<string>(spec?.overloads[0]?.inputs.map((s) => s.name) ?? []);
     Object.keys(node.values ?? {}).forEach((n) => valueInNames.add(n));
+    if (op === "event/send") for (const p of eventPayload.get(i) ?? []) valueInNames.add(p.name);
 
     const valueOutNames = new Set<string>(spec?.overloads[0]?.outputs.map((s) => s.name) ?? []);
     for (const n of inboundValueSources.get(i) ?? []) valueOutNames.add(n);
+    if (op === "event/receive") for (const p of eventPayload.get(i) ?? []) valueOutNames.add(p.name);
 
     const flowOutNames = new Set<string>(spec?.outputFlows ?? []);
     Object.keys(node.flows ?? {}).forEach((n) => flowOutNames.add(n));
