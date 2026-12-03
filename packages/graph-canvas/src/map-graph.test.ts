@@ -144,16 +144,43 @@ describe("mapGraph: handlerTarget (event/onSelect|onHoverIn|onHoverOut, UX-512/U
     };
   }
 
-  it("extracts nodeIndex + stopPropagation for event/onSelect", () => {
-    const mapped = mapGraph(graphWith("event/onSelect", { nodeIndex: { value: [3] }, stopPropagation: { value: [true] } }));
-    expect(findNode(mapped, 0).handlerTarget).toEqual({ nodeIndex: 3, stopPropagation: true });
+  it("extracts nodeIndex for event/onSelect; stopPropagation is false without a wired node", () => {
+    const mapped = mapGraph(graphWith("event/onSelect", { nodeIndex: { value: [3] } }));
+    expect(findNode(mapped, 0).handlerTarget).toEqual({ nodeIndex: 3, stopPropagation: false });
   });
 
-  it("extracts nodeIndex + stopPropagation for event/onHoverIn and event/onHoverOut", () => {
-    for (const op of ["event/onHoverIn", "event/onHoverOut"]) {
-      const mapped = mapGraph(graphWith(op, { nodeIndex: { value: [7] } }));
-      expect(findNode(mapped, 0).handlerTarget).toEqual({ nodeIndex: 7, stopPropagation: false });
+  it("derives stopPropagation from a wired event/stopPropagation node (UX-513), for onSelect/onHoverIn/onHoverOut", () => {
+    for (const op of ["event/onSelect", "event/onHoverIn", "event/onHoverOut"]) {
+      const graph: InteractivityGraph = {
+        types: [{ signature: "bool" }],
+        declarations: [{ op }, { op: "event/stopPropagation" }],
+        nodes: [
+          { declaration: 0, configuration: { nodeIndex: { value: [7] } }, flows: { out: { node: 1, socket: "in" } } },
+          { declaration: 1, values: { stopImmediate: { type: 0, value: [false] }, event: { node: 0, socket: "event" } } }
+        ]
+      };
+      expect(findNode(mapGraph(graph), 0).handlerTarget).toEqual({ nodeIndex: 7, stopPropagation: true });
     }
+  });
+
+  it("does not treat a stopPropagation node wired from a DIFFERENT handler as this handler's", () => {
+    const graph: InteractivityGraph = {
+      types: [{ signature: "bool" }],
+      declarations: [{ op: "event/onSelect" }, { op: "event/stopPropagation" }],
+      nodes: [
+        { declaration: 0 },
+        { declaration: 0 },
+        { declaration: 1, values: { event: { node: 1, socket: "event" } } }
+      ]
+    };
+    const mapped = mapGraph(graph);
+    expect(findNode(mapped, 0).handlerTarget?.stopPropagation).toBe(false);
+    expect(findNode(mapped, 1).handlerTarget?.stopPropagation).toBe(true);
+  });
+
+  it("ignores the legacy configuration.stopPropagation for the derived state but flags it for migration", () => {
+    const mapped = mapGraph(graphWith("event/onSelect", { nodeIndex: { value: [3] }, stopPropagation: { value: [true] } }));
+    expect(findNode(mapped, 0).handlerTarget).toEqual({ nodeIndex: 3, stopPropagation: false, legacyStopPropagation: true });
   });
 
   it("defaults nodeIndex to -1 (the registry's own 'any node' sentinel) and stopPropagation to false when configuration is absent entirely (e.g. added blank from the palette)", () => {

@@ -29,7 +29,7 @@ import { NodeDetails } from "./node-details.js";
 import { VariablesPanel } from "./variables-panel.js";
 import type { LiteralValue } from "./literal-editors.js";
 import { validateInteractivityGraph, type ValidationResult } from "./validation.js";
-import { pointerScaffoldCommands, setLiteralValue } from "./graph-edit-ext.js";
+import { migrateLegacyStopPropagation, pointerScaffoldCommands, setHandlerStopPropagation, setLiteralValue } from "./graph-edit-ext.js";
 import { ensureGraphScaffold } from "./ensure-graph.js";
 
 const VALIDATION_DEBOUNCE_MS = 300;
@@ -311,6 +311,18 @@ export function GraphCanvas({
   /** The M4 config-field editor's generic fallback (node-details.tsx's ConfigEditor) — every OTHER case below builds a more specific command. */
   function handleSetConfigField(nodeIndex: number, field: string, value: Array<number | boolean | string>) {
     dispatchCommand(GraphEdit.setNodeConfig(document, graphIndex, nodeIndex, field, value));
+  }
+
+  /** UX-513: the handler card's stopPropagation checkbox — adds/removes a wired `event/stopPropagation` node as ONE undoable command. */
+  function handleSetStopPropagation(nodeIndex: number, enabled: boolean) {
+    const command = setHandlerStopPropagation(document, graphIndex, nodeIndex, enabled);
+    if (command) dispatchCommand(command);
+  }
+
+  /** UX-513: converts a legacy `configuration.stopPropagation` into the node form (one undoable command). */
+  function handleMigrateLegacyStop(nodeIndex: number) {
+    const command = migrateLegacyStopPropagation(document, graphIndex, nodeIndex);
+    if (command) dispatchCommand(command);
   }
 
   /**
@@ -620,6 +632,8 @@ export function GraphCanvas({
           animationNames={animationNames}
           sceneNodeNames={sceneNodeNames}
           onSetConfigField={handleSetConfigField}
+          onSetStopPropagation={handleSetStopPropagation}
+          onMigrateLegacyStop={handleMigrateLegacyStop}
           onAddVariableAndSetConfig={handleAddVariableAndSetConfig}
           onSetEventConfig={handleSetEventConfig}
           onAddEventAndSetConfig={handleAddEventAndSetConfig}

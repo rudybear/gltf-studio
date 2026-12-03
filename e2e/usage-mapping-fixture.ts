@@ -86,7 +86,7 @@ function buildUsageMappingFixtureJson(): Record<string, unknown> {
             nodes: [
               {
                 declaration: 0,
-                configuration: { nodeIndex: { value: [1] }, stopPropagation: { value: [false] } },
+                configuration: { nodeIndex: { value: [1] } },
                 flows: { out: { node: 1, socket: "in" } },
                 extras: { gltfi: { x: 20, y: 20 } }
               },

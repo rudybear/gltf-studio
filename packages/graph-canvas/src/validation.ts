@@ -88,6 +88,30 @@ function checkHandlerTargets(rawGraph: HandlerCheckGraph, sceneNodeCount: number
   return out;
 }
 
+/**
+ * KHR_node_selectability / KHR_node_hoverability define no `stopPropagation`
+ * configuration; Studio used to write one. Surfaces any such legacy key as a
+ * warning (the details card offers a one-click undoable conversion into a
+ * real `event/stopPropagation` node, UX-513).
+ */
+function checkLegacyStopPropagation(rawGraph: HandlerCheckGraph): Diagnostic[] {
+  const declarations = rawGraph.declarations ?? [];
+  const out: Diagnostic[] = [];
+  (rawGraph.nodes ?? []).forEach((node, nodeIndex) => {
+    const op = declarations[node.declaration]?.op;
+    if (!op || !HANDLER_OPS.has(op)) return;
+    if (node.configuration && Object.prototype.hasOwnProperty.call(node.configuration, "stopPropagation")) {
+      out.push({
+        severity: "warning",
+        code: "GCANVAS-HANDLER-STOP-LEGACY",
+        message: `${op} node ${nodeIndex}: non-spec configuration.stopPropagation — convert it to an event/stopPropagation node (select the node, "Convert to node").`,
+        nodeIndex
+      });
+    }
+  });
+  return out;
+}
+
 function safeRun(source: DiagnosticSource, fn: () => Diagnostic[]): GraphDiagnostic[] {
   try {
     return fn().map((d) => ({ ...d, source }));
@@ -117,6 +141,7 @@ export function validateInteractivityGraph(rawGraph: unknown, sceneNodeCount?: n
   const diagnostics: GraphDiagnostic[] = [];
 
   diagnostics.push(...safeRun("structural", () => validateGraph(rawGraph as VGraph).diagnostics));
+  diagnostics.push(...safeRun("doc", () => checkLegacyStopPropagation(rawGraph as HandlerCheckGraph)));
   if (sceneNodeCount !== undefined) {
     diagnostics.push(...safeRun("doc", () => checkHandlerTargets(rawGraph as HandlerCheckGraph, sceneNodeCount)));
   }

@@ -28,6 +28,7 @@
 //   - one color/category token per registry OpCategory (+ "unknown")
 
 import { getOpSpec, resolveOverload, type OpCategory, type OpSpec, type TypeSig } from "@gltfi/kernel";
+import { findStopPropagationNodes, hasLegacyStopPropagation } from "./stop-propagation-graph.js";
 
 const GENERIC = new Set(["F", "V", "M", "T"]);
 
@@ -125,7 +126,7 @@ export type MappedNode = {
   /**
    * `event/onSelect`/`onHoverIn`/`onHoverOut`'s `configuration.nodeIndex`
    * (the SCENE node — not a graph node — this handler is scoped to) plus
-   * `configuration.stopPropagation`, extracted here (pure — no document.json
+   * the DERIVED stop-propagation state (an `event/stopPropagation` node wired from the handler), computed here (pure — no document.json
    * access) so a caller with document context (`@gltf-studio/graph-canvas`'s
    * `graph-canvas.tsx`) can resolve `nodeIndex` to that scene node's name for
    * the card's "target: <name> (#N)" chip (specs/ux-graph-canvas.md, task:
@@ -137,7 +138,13 @@ export type MappedNode = {
    * a "missing" dangling state against the document's actual scene-node
    * count is the RENDERER's job (`op-node.tsx`), not this pure mapper's.
    */
-  handlerTarget?: { nodeIndex: number; stopPropagation: boolean };
+  handlerTarget?: {
+    nodeIndex: number;
+    /** DERIVED from the graph: true when an `event/stopPropagation` node has its `event` input wired from this handler's `event` output (never read from configuration — the extensions define no such config). */
+    stopPropagation: boolean;
+    /** True when the node still carries the legacy non-spec `configuration.stopPropagation` (offers the "convert" migration, GCANVAS-HANDLER-STOP-LEGACY). */
+    legacyStopPropagation?: boolean;
+  };
   /**
    * UX-620 (`@gltf-studio/audio-canvas`'s card-legibility parity pass,
    * mirroring this same file's `handlerTarget`/UX-512 precedent): an
@@ -251,11 +258,6 @@ function configIntArray(node: InteractivityNode, field: string): number[] {
 function configString(node: InteractivityNode, field: string): string | undefined {
   const v = node.configuration?.[field]?.value;
   return Array.isArray(v) && typeof v[0] === "string" ? v[0] : undefined;
-}
-
-function configBool(node: InteractivityNode, field: string): boolean | undefined {
-  const v = node.configuration?.[field]?.value;
-  return Array.isArray(v) && typeof v[0] === "boolean" ? v[0] : undefined;
 }
 
 /** `@gltf-studio/usage-index`'s identical set (mirrored, not imported — this module has zero dependency on that package, same rationale as its own zero-dependency-on-`@gltfi/ir` header comment). */
@@ -558,7 +560,11 @@ export function mapGraph(graph: InteractivityGraph, graphIndex = 0): MappedGraph
 
     const subtitleResult = nodeSubtitle(graph, node, op, warnings, i);
     const handlerTarget = HANDLER_OPS.has(op)
-      ? { nodeIndex: configInt(node, "nodeIndex") ?? -1, stopPropagation: configBool(node, "stopPropagation") ?? false }
+      ? {
+          nodeIndex: configInt(node, "nodeIndex") ?? -1,
+          stopPropagation: findStopPropagationNodes(graph, i).length > 0,
+          ...(hasLegacyStopPropagation(node) ? { legacyStopPropagation: true } : {})
+        }
       : undefined;
 
     return {

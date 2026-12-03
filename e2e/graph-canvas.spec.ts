@@ -518,6 +518,27 @@ test.describe("behavior-graph canvas", () => {
     await expect(chip).toContainText("Widget");
     await expect(chip).toContainText("(#1)");
     await expect(chip).toBeEnabled();
+
+    // UX-513: the stopPropagation checkbox is node-based (spec-correct): checking it adds a wired
+    // `event/stopPropagation` node (node 3), the badge is derived from it, unchecking removes it,
+    // and each toggle is ONE undoable step.
+    const stopBox = page.getByTestId("gcanvas.details.config.stop-propagation.2");
+    await expect(stopBox).not.toBeChecked();
+    await expect(page.getByTestId("gcanvas.stop-propagation.2")).toHaveCount(0);
+    await stopBox.check();
+    await expect(page.getByTestId("gcanvas.node.3")).toBeVisible();
+    await expect(page.getByTestId("gcanvas.stop-propagation.2")).toBeVisible();
+    await expect(stopBox).toBeChecked();
+    await page.getByTestId("topbar.undo").click();
+    await expect(page.getByTestId("gcanvas.node.3")).toHaveCount(0);
+    await expect(page.getByTestId("gcanvas.stop-propagation.2")).toHaveCount(0);
+    await page.getByTestId("topbar.redo").click();
+    await expect(page.getByTestId("gcanvas.node.3")).toBeVisible();
+    await expect(stopBox).toBeChecked();
+    await stopBox.uncheck();
+    await expect(page.getByTestId("gcanvas.node.3")).toHaveCount(0);
+    await expect(page.getByTestId("gcanvas.stop-propagation.2")).toHaveCount(0);
+    await waitForNodesSettled(page);
     // Bug-fix note (deflake — a SECOND repro of this same test's node-click/
     // resize race, found under the same artificial-CPU-contention method
     // after the first fix above): the retarget just above changes the

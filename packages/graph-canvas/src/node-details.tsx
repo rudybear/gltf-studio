@@ -41,6 +41,10 @@ export type NodeDetailsProps = {
   /** Task ("handler nodes show their target"): `document.json.nodes[].name` (or a `"Node {i}"` fallback, same convention `packages/app`'s `revealSceneNodeInViewport` already uses), for `event/onSelect|onHoverIn|onHoverOut`'s "Target node" selector below. */
   sceneNodeNames?: string[];
   onSetConfigField?: (nodeIndex: number, field: string, value: Array<number | boolean | string>) => void;
+  /** UX-513: add/remove the wired `event/stopPropagation` node for a handler (one undoable command). */
+  onSetStopPropagation?: (nodeIndex: number, enabled: boolean) => void;
+  /** UX-513: convert a legacy non-spec `configuration.stopPropagation` into the node form (one undoable command). */
+  onMigrateLegacyStop?: (nodeIndex: number) => void;
   /**
    * Task ("typed literal editors incl. color pickers", op-node.tsx + this
    * file): the side panel's `Ports` table (`PortStatusRows`) now renders a
@@ -282,6 +286,8 @@ function ConfigEditor({
   events,
   sceneNodeNames,
   onSetConfigField,
+  onSetStopPropagation,
+  onMigrateLegacyStop,
   onAddVariableAndSetConfig,
   onSetEventConfig,
   onAddEventAndSetConfig,
@@ -292,6 +298,8 @@ function ConfigEditor({
   events: InteractivityEvent[];
   sceneNodeNames: string[];
   onSetConfigField?: NodeDetailsProps["onSetConfigField"];
+  onSetStopPropagation?: NodeDetailsProps["onSetStopPropagation"];
+  onMigrateLegacyStop?: NodeDetailsProps["onMigrateLegacyStop"];
   onAddVariableAndSetConfig?: NodeDetailsProps["onAddVariableAndSetConfig"];
   onSetEventConfig?: NodeDetailsProps["onSetEventConfig"];
   onAddEventAndSetConfig?: NodeDetailsProps["onAddEventAndSetConfig"];
@@ -445,7 +453,8 @@ function ConfigEditor({
               );
             }
             if (HANDLER_OPS.has(node.op) && key === "stopPropagation") {
-              const checked = cfg?.value?.[0] === true;
+              // Derived from the graph (a wired `event/stopPropagation` node), never from configuration (UX-513).
+              const checked = node.handlerTarget?.stopPropagation === true;
               return (
                 <tr key={key}>
                   <td className="gcanvas-details-key">{key}</td>
@@ -453,10 +462,21 @@ function ConfigEditor({
                     <input
                       type="checkbox"
                       checked={checked}
-                      disabled={!onSetConfigField}
-                      onChange={(e) => onSetConfigField?.(node.index, "stopPropagation", [e.target.checked])}
+                      disabled={!onSetStopPropagation}
+                      onChange={(e) => onSetStopPropagation?.(node.index, e.target.checked)}
                       data-testid={`gcanvas.details.config.stop-propagation.${node.index}`}
                     />
+                    {node.handlerTarget?.legacyStopPropagation && onMigrateLegacyStop ? (
+                      <button
+                        type="button"
+                        className="gcanvas-details-btn"
+                        title="This handler carries the non-spec configuration.stopPropagation; convert it into an event/stopPropagation node"
+                        onClick={() => onMigrateLegacyStop(node.index)}
+                        data-testid={`gcanvas.details.config.stop-propagation-migrate.${node.index}`}
+                      >
+                        Convert legacy config to node
+                      </button>
+                    ) : null}
                   </td>
                 </tr>
               );
@@ -650,6 +670,8 @@ export function NodeDetails({
   animationNames = [],
   sceneNodeNames = [],
   onSetConfigField,
+  onSetStopPropagation,
+  onMigrateLegacyStop,
   onAddVariableAndSetConfig,
   onSetEventConfig,
   onAddEventAndSetConfig,
@@ -700,6 +722,8 @@ export function NodeDetails({
               events={events}
               sceneNodeNames={sceneNodeNames}
               onSetConfigField={onSetConfigField}
+              onSetStopPropagation={onSetStopPropagation}
+              onMigrateLegacyStop={onMigrateLegacyStop}
               onAddVariableAndSetConfig={onAddVariableAndSetConfig}
               onSetEventConfig={onSetEventConfig}
               onAddEventAndSetConfig={onAddEventAndSetConfig}

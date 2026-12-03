@@ -93,3 +93,17 @@ describe("validateInteractivityGraph: handler target dangling check (GCANVAS-HAN
     expect(result.diagnostics.some((d) => d.code === "GCANVAS-HANDLER-TARGET-MISSING")).toBe(false);
   });
 });
+
+describe("validateInteractivityGraph: legacy configuration.stopPropagation (GCANVAS-HANDLER-STOP-LEGACY, UX-513)", () => {
+  it("warns on a handler still carrying the non-spec config key, and not once it is gone", () => {
+    const graph = (configuration: Record<string, unknown>) => ({
+      types: [],
+      declarations: [{ op: "event/onSelect", extension: "KHR_node_selectability" }],
+      nodes: [{ declaration: 0, configuration }]
+    });
+    const legacy = validateInteractivityGraph(graph({ nodeIndex: { value: [0] }, stopPropagation: { value: [true] } }), 1);
+    expect(legacy.diagnostics.some((d) => d.code === "GCANVAS-HANDLER-STOP-LEGACY" && d.severity === "warning" && d.nodeIndex === 0)).toBe(true);
+    const clean = validateInteractivityGraph(graph({ nodeIndex: { value: [0] } }), 1);
+    expect(clean.diagnostics.some((d) => d.code === "GCANVAS-HANDLER-STOP-LEGACY")).toBe(false);
+  });
+});

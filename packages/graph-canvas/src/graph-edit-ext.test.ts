@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyPatches, type EditorDocument } from "@gltf-studio/editor-core";
-import { ensureTypeIndex, setLiteralValue, setPointerConfig } from "./graph-edit-ext.js";
+import { validateInteractivityGraph } from "./validation.js";
+import { ensureTypeIndex, migrateLegacyStopPropagation, setHandlerStopPropagation, setLiteralValue, setPointerConfig } from "./graph-edit-ext.js";
 
 function makeDocument(graph: unknown): EditorDocument {
   const json = { asset: { version: "2.0" }, extensions: { KHR_interactivity: { graphs: [graph] } } };
@@ -102,5 +103,102 @@ describe("setPointerConfig (UX-906)", () => {
     expect(graph.types).toEqual([{ signature: "float3" }, { signature: "float" }]);
     expect(graph.nodes[0].configuration.pointer.value).toEqual(["/materials/0/pbrMetallicRoughness/metallicFactor"]);
     expect(graph.nodes[0].configuration.type.value).toEqual([1]);
+  });
+});
+
+describe("setHandlerStopPropagation / migrateLegacyStopPropagation (UX-513)", () => {
+  type G = { types: Array<{ signature: string }>; declarations: Array<{ op: string }>; nodes: Array<Record<string, unknown>> };
+  const graphOf = (json: unknown) => (json as { extensions: { KHR_interactivity: { graphs: G[] } } }).extensions.KHR_interactivity.graphs[0]!;
+  const withChain = () =>
+    makeDocument({
+      types: [],
+      declarations: [{ op: "event/onSelect" }, { op: "debug/log" }],
+      nodes: [
+        { declaration: 0, configuration: { nodeIndex: { value: [1] } }, flows: { out: { node: 1, socket: "in" } }, extras: { gltfi: { x: 10, y: 20 } } },
+        { declaration: 1 }
+      ]
+    });
+
+  it("adds ONE wired event/stopPropagation node inserted at the head of an existing out chain, and undo restores the document", () => {
+    const document = withChain();
+    const command = setHandlerStopPropagation(document, 0, 0, true)!;
+    expect(command).not.toBeNull();
+    const after = graphOf(applyPatches(document.json, command.patches));
+    expect(after.declarations.map((d) => d.op)).toEqual(["event/onSelect", "debug/log", "event/stopPropagation"]);
+    expect(after.nodes).toHaveLength(3);
+    const stop = after.nodes[2] as { declaration: number; values: Record<string, unknown>; flows: unknown; extras: unknown };
+    expect(stop.declaration).toBe(2);
+    expect(stop.values.event).toEqual({ node: 0, socket: "event" });
+    expect(stop.values.stopImmediate).toEqual({ type: 0, value: [false] });
+    expect(after.types).toEqual([{ signature: "bool" }]);
+    expect((after.nodes[0] as { flows: unknown }).flows).toEqual({ out: { node: 2, socket: "in" } });
+    expect(stop.flows).toEqual({ out: { node: 1, socket: "in" } });
+    expect(stop.extras).toEqual({ gltfi: { x: 290, y: 20 } });
+    // one command: its inverse restores the original exactly
+    expect(applyPatches(applyPatches(document.json, command.patches), command.inverse)).toEqual(document.json);
+  });
+
+  it("produces a graph the structural validator accepts (no errors on the inserted node)", () => {
+    const document = makeDocument({
+      types: [],
+      // Declared the way Studio's own palette declares it (no `extension` -> registry sockets, incl. `event`).
+      declarations: [{ op: "event/onSelect" }],
+      nodes: [{ declaration: 0, configuration: { nodeIndex: { value: [0] } } }]
+    });
+    const command = setHandlerStopPropagation(document, 0, 0, true)!;
+    const result = validateInteractivityGraph(graphOf(applyPatches(document.json, command.patches)), 1);
+    expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  });
+
+  it("works on a handler with no out flow, and is a no-op when already enabled", () => {
+    const document = makeDocument({ types: [], declarations: [{ op: "event/onHoverIn" }], nodes: [{ declaration: 0 }] });
+    const command = setHandlerStopPropagation(document, 0, 0, true)!;
+    const json = applyPatches(document.json, command.patches);
+    const after = graphOf(json);
+    expect((after.nodes[0] as { flows: unknown }).flows).toEqual({ out: { node: 1, socket: "in" } });
+    expect((after.nodes[1] as { flows?: unknown }).flows).toBeUndefined();
+    expect(setHandlerStopPropagation({ ...document, json }, 0, 0, true)).toBeNull();
+    expect(setHandlerStopPropagation(document, 0, 0, false)).toBeNull();
+  });
+
+  it("removes the node and re-links the chain so the handler's original out target is preserved; undo restores", () => {
+    const document = withChain();
+    const added = setHandlerStopPropagation(document, 0, 0, true)!;
+    const withStop: EditorDocument = { ...document, json: applyPatches(document.json, added.patches) };
+    const removed = setHandlerStopPropagation(withStop, 0, 0, false)!;
+    const after = graphOf(applyPatches(withStop.json, removed.patches));
+    expect(after.nodes).toHaveLength(2);
+    expect((after.nodes[0] as { flows: unknown }).flows).toEqual({ out: { node: 1, socket: "in" } });
+    expect(applyPatches(applyPatches(withStop.json, removed.patches), removed.inverse)).toEqual(withStop.json);
+  });
+
+  it("removing from a handler whose chain ended at the stop node deletes the dangling out flow", () => {
+    const document = makeDocument({ types: [], declarations: [{ op: "event/onSelect" }], nodes: [{ declaration: 0 }] });
+    const added = setHandlerStopPropagation(document, 0, 0, true)!;
+    const withStop: EditorDocument = { ...document, json: applyPatches(document.json, added.patches) };
+    const removed = setHandlerStopPropagation(withStop, 0, 0, false)!;
+    const after = graphOf(applyPatches(withStop.json, removed.patches));
+    expect(after.nodes).toHaveLength(1);
+    expect((after.nodes[0] as { flows?: Record<string, unknown> }).flows ?? {}).toEqual({});
+  });
+
+  it("migrates legacy configuration.stopPropagation: true -> node form + strips the key, in one undoable command", () => {
+    const document = makeDocument({
+      types: [],
+      declarations: [{ op: "event/onSelect" }, { op: "event/onHoverIn" }],
+      nodes: [
+        { declaration: 0, configuration: { nodeIndex: { value: [1] }, stopPropagation: { value: [true] } } },
+        { declaration: 1, configuration: { nodeIndex: { value: [2] }, stopPropagation: { value: [false] } } }
+      ]
+    });
+    const command = migrateLegacyStopPropagation(document, 0)!;
+    const after = graphOf(applyPatches(document.json, command.patches));
+    expect(after.nodes).toHaveLength(3); // only the `true` handler gets a node
+    expect((after.nodes[0] as { configuration: unknown }).configuration).toEqual({ nodeIndex: { value: [1] } });
+    expect((after.nodes[1] as { configuration: unknown }).configuration).toEqual({ nodeIndex: { value: [2] } });
+    expect((after.nodes[2] as { values: Record<string, unknown> }).values.event).toEqual({ node: 0, socket: "event" });
+    expect(applyPatches(applyPatches(document.json, command.patches), command.inverse)).toEqual(document.json);
+    // idempotent: nothing left to migrate
+    expect(migrateLegacyStopPropagation({ ...document, json: applyPatches(document.json, command.patches) }, 0)).toBeNull();
   });
 });

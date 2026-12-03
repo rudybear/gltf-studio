@@ -107,7 +107,7 @@ const PLAY_GRAPH = {
     // 4: onSelect(nodeIndex: 1 i.e. "Widget") -> fires node 5
     {
       declaration: 4,
-      configuration: { nodeIndex: { value: [1] }, stopPropagation: { value: [false] } },
+      configuration: { nodeIndex: { value: [1] } },
       flows: { out: { node: 5, socket: "in" } }
     },
     // 5: variable/set(counter <- literal 100), triggered by onSelect -> fires node 6

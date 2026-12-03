@@ -16,12 +16,14 @@ import {
   appendFragment,
   applyPatches,
   combineCommandParts,
+  deletePathFragment,
   getIn,
   makeCommandId,
   type Command,
   type EditorDocument
 } from "@gltf-studio/editor-core";
 import type { ValueType } from "@gltfi/kernel";
+import { findStopPropagationNodes, hasLegacyStopPropagation, HANDLER_EVENT_OPS, STOP_PROPAGATION_OP, type StopGraphShape } from "./stop-propagation-graph.js";
 
 function graphPath(graphIndex: number): (string | number)[] {
   return ["extensions", "KHR_interactivity", "graphs", graphIndex];
@@ -168,4 +170,141 @@ export function pointerScaffoldCommands(
     if (!node.values?.p2) put("p2", "float2", [1, 1]);
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Spec-correct "stop propagation" (specs/ux-graph-canvas.md UX-513).
+//
+// Design: KHR_node_selectability / KHR_node_hoverability have no
+// `stopPropagation` configuration. Propagation is stopped by an
+// `event/stopPropagation` node (inputs: `in` flow, `stopImmediate` bool,
+// `event` ref; output flow `out`) activated by the handler. Enabling it
+// INSERTS that node at the HEAD of the handler's `out` chain:
+//
+//     handler.out -> stop.in ; stop.out -> <whatever handler.out used to target>
+//     stop.event <- handler.event ; stop.stopImmediate = false (literal)
+//
+// `event/stopPropagation` is a pass-through flow node (`in` -> `out`), so the
+// handler's existing behaviour is preserved exactly and no sequence node is
+// needed. `stopImmediate` defaults to false: the user-facing meaning of "stop
+// propagation" is "do not bubble to ancestor-node handlers" (the spec's
+// transitive activations); `true` would additionally cancel not-yet-run
+// sibling handlers for the same event, which is a different, stronger intent.
+// Disabling splices every such node back out (predecessors are re-pointed at
+// the node's own `out` target) and removes it. Both are ONE combined command.
+// ---------------------------------------------------------------------------
+
+function interactivityGraph(document: EditorDocument, graphIndex: number): (StopGraphShape & { nodes?: Array<{ flows?: Record<string, { node: number; socket: string }>; extras?: { gltfi?: { x?: number; y?: number } } } & NonNullable<StopGraphShape["nodes"]>[number]> }) | undefined {
+  return getIn(document.json, graphPath(graphIndex).map(String)) as never;
+}
+
+/** Runs `steps` sequentially, each built against the document produced by the previous ones, and returns the combined command. */
+function runSteps(document: EditorDocument, id: string, label: string, steps: Array<(doc: EditorDocument) => Command>): Command {
+  let doc = document;
+  const parts: Command[] = [];
+  for (const step of steps) {
+    const cmd = step(doc);
+    parts.push(cmd);
+    if (cmd.patches.length > 0) doc = { ...doc, json: applyPatches(doc.json, cmd.patches) };
+  }
+  const combined = combineCommandParts(parts);
+  return { id: makeCommandId(id), label, patches: combined.patches, inverse: combined.inverse };
+}
+
+/** Steps that append a wired `event/stopPropagation` node for `handlerIndex`, preserving its `out` chain. */
+function addStopSteps(document: EditorDocument, graphIndex: number, handlerIndex: number): Array<(doc: EditorDocument) => Command> {
+  const graph = interactivityGraph(document, graphIndex);
+  const handler = graph?.nodes?.[handlerIndex];
+  const existingOut = handler?.flows?.out;
+  const pos = handler?.extras?.gltfi;
+  const position = typeof pos?.x === "number" && typeof pos?.y === "number" ? { x: pos.x + 280, y: pos.y } : undefined;
+  const newIndex = graph?.nodes?.length ?? 0;
+  return [
+    (doc) => GraphEdit.ensureDeclaration(doc, graphIndex, STOP_PROPAGATION_OP).command,
+    (doc) => ensureTypeIndex(doc, graphIndex, "bool").command,
+    (doc) =>
+      GraphEdit.addNode(doc, graphIndex, STOP_PROPAGATION_OP, {
+        values: {
+          stopImmediate: { type: ensureTypeIndex(doc, graphIndex, "bool").index, value: [false] },
+          event: { node: handlerIndex, socket: "event" }
+        },
+        ...(existingOut ? { flows: { out: { node: existingOut.node, socket: existingOut.socket } } } : {}),
+        ...(position ? { position } : {})
+      }),
+    (doc) => GraphEdit.connectFlow(doc, graphIndex, handlerIndex, "out", newIndex, "in")
+  ];
+}
+
+/** Steps that splice out and delete stopPropagation node `stopIndex` (predecessors re-pointed at its `out` target, or disconnected). */
+function removeStopSteps(document: EditorDocument, graphIndex: number, stopIndex: number): Array<(doc: EditorDocument) => Command> {
+  const steps: Array<(doc: EditorDocument) => Command> = [];
+  const graph = interactivityGraph(document, graphIndex);
+  const target = graph?.nodes?.[stopIndex]?.flows?.out;
+  (graph?.nodes ?? []).forEach((node, n) => {
+    if (n === stopIndex) return;
+    for (const [socket, ref] of Object.entries(node.flows ?? {})) {
+      if (ref?.node !== stopIndex) continue;
+      if (target && target.node !== stopIndex) {
+        steps.push((doc) => GraphEdit.connectFlow(doc, graphIndex, n, socket, target.node, target.socket));
+      } else {
+        steps.push((doc) => GraphEdit.disconnect(doc, graphIndex, n, socket, "flow"));
+      }
+    }
+  });
+  steps.push((doc) => GraphEdit.removeNode(doc, graphIndex, stopIndex));
+  return steps;
+}
+
+/**
+ * UX-513: enables or disables propagation-stopping for handler `handlerIndex` as ONE undoable command.
+ * Returns `null` when there is nothing to do (already enabled / already disabled).
+ */
+export function setHandlerStopPropagation(document: EditorDocument, graphIndex: number, handlerIndex: number, enabled: boolean): Command | null {
+  const graph = interactivityGraph(document, graphIndex);
+  if (!graph) return null;
+  const existing = findStopPropagationNodes(graph, handlerIndex);
+  if (enabled) {
+    if (existing.length > 0) return null;
+    return runSteps(document, "stop-propagation-add", `Stop propagation on node ${handlerIndex}`, addStopSteps(document, graphIndex, handlerIndex));
+  }
+  if (existing.length === 0) return null;
+  // Descending order keeps earlier (lower) indices valid across successive removals; each step list is built lazily
+  // against the evolving document so indices stay correct.
+  const steps: Array<(doc: EditorDocument) => Command> = [];
+  const sorted = [...existing].sort((a, b) => b - a);
+  for (const stopIndex of sorted) {
+    steps.push((doc) => runSteps(doc, "stop-propagation-remove-part", "", removeStopSteps(doc, graphIndex, stopIndex)));
+  }
+  return runSteps(document, "stop-propagation-remove", `Remove stop propagation from node ${handlerIndex}`, steps);
+}
+
+/**
+ * Legacy migration: a handler carrying the non-spec `configuration.stopPropagation` gets the key stripped and, when it
+ * was `true` and no wired node exists yet, the spec-correct stopPropagation node. One undoable command; `null` when the
+ * handler (or, with `handlerIndex` omitted, every handler) has no legacy config.
+ */
+export function migrateLegacyStopPropagation(document: EditorDocument, graphIndex: number, handlerIndex?: number): Command | null {
+  const graph = interactivityGraph(document, graphIndex);
+  if (!graph) return null;
+  const handlers: number[] = [];
+  (graph.nodes ?? []).forEach((node, i) => {
+    if (handlerIndex !== undefined && i !== handlerIndex) return;
+    if (!HANDLER_EVENT_OPS.has(graph.declarations?.[node.declaration]?.op ?? "")) return;
+    if (hasLegacyStopPropagation(node)) handlers.push(i);
+  });
+  if (handlers.length === 0) return null;
+  const steps: Array<(doc: EditorDocument) => Command> = [];
+  for (const h of handlers) {
+    const wasTrue = graph.nodes![h]!.configuration?.stopPropagation?.value?.[0] === true;
+    steps.push((doc) => {
+      const g = interactivityGraph(doc, graphIndex)!;
+      if (!wasTrue || findStopPropagationNodes(g, h).length > 0) return { id: "noop", label: "", patches: [], inverse: [] };
+      return runSteps(doc, "stop-propagation-add-part", "", addStopSteps(doc, graphIndex, h));
+    });
+    steps.push((doc) => {
+      const frag = deletePathFragment(doc.json, [...graphPath(graphIndex), "nodes", h, "configuration", "stopPropagation"]);
+      return { id: "strip-legacy", label: "", patches: frag.patches, inverse: frag.inverse };
+    });
+  }
+  return runSteps(document, "stop-propagation-migrate", "Convert legacy stopPropagation config to an event/stopPropagation node", steps);
 }
