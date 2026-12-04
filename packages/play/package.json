@@ -30,7 +30,7 @@
     "@gltfi/ir": "0.0.1",
     "@gltfi/kernel": "0.0.1",
     "@gltfi/runtime": "^0.3.0",
-    "@gltfi/runtime-lib": "0.0.1",
+    "@gltfi/runtime-lib": "0.3.1",
     "esbuild-wasm": "^0.21.5"
   },
   "devDependencies": {
