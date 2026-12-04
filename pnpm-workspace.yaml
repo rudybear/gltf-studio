@@ -46,7 +46,7 @@ overrides:
   # TEMPORARY until @gltfi/runtime 0.3.1 is published: vendored tarball; then revert to "^0.3.1".
   "@gltfi/runtime": "file:vendor/gltfi-runtime-0.3.1.tgz"
   # TEMPORARY until @gltfi/three-adapter 0.2.1 is published: vendored tarball; then revert to "^0.2.1".
-  "@gltfi/three-adapter": "file:vendor/gltfi-three-adapter-0.2.1.tgz"
+  "@gltfi/three-adapter": "file:vendor/gltfi-three-adapter-0.2.2.tgz"
   "@gltfi/runtime-lib": "file:vendor/gltfi-runtime-lib-0.3.1.tgz"
   # AudioGraphJS (github.com's sibling glTF-audio/AudioGraphJS checkout) is a
   # KHR_audio_graph runtime not published to npm either — vendored the same
