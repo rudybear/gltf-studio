@@ -162,3 +162,5 @@ same "diff satisfied honestly, not routed around" reason as `EA-pickresult-shape
 Note (2026-11-04): `@gltfi/runtime` ^0.2.2 (single copy in the tree); no engine-api contract change.
 
 Note (2026-12-02): vendored `@gltfi/*` re-vendored from the monorepo with the Object Model extension API (`objectModelExtensions`, instance-scoped on `InteractivityRuntime` / `createEngine`, `validateGraphPointers`' fourth argument). `packages/play` passes `AUDIO_OBJECT_MODEL_ROWS` on both engine kinds (`AH-004`); `PlayController`'s surface is unchanged.
+
+Note (2026-12-04): `@gltfi/runtime` 0.3.1, `@gltfi/runtime-lib` 0.3.1 (now pinned in `packages/play/package.json`) and `@gltfi/three-adapter` 0.2.1 re-vendored from the monorepo (f7262ac): six KHR_interactivity spec fixes found by gltf-cts (input flow socket names, unsupported operations never activate `out`, `*.length` of an absent array is 0, matrix-only nodes (translation reads the matrix, rotation / scale are invalid), JSON-pointer-escaped template ids, `variable/set` evaluates every input before assigning). No PC-### / AH-### contract change.
