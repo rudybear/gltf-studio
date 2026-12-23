@@ -83,7 +83,10 @@ export async function createEngineHost(
   // (diagnostics[]) for a spec-invalid graph; it propagates unchanged, before any engine exists.
   const graph = resolveGraphOrThrow(documentJson);
   if (kind === "interpreter") {
-    const runtime = new InteractivityRuntime(graph, documentJson, binary ?? null, { objectModelExtensions: [...AUDIO_OBJECT_MODEL_ROWS] });
+    // PC-014: `graph` is the document's own object, but no studio code edits a document in place
+    // (DOC-002): an edit makes a new one, which only the next start() reads. Code that does edit
+    // this graph while it plays must call runtime.notifyGraphChanged() after it.
+    const runtime = new InteractivityRuntime(graph, documentJson, binary ?? null, { objectModelExtensions: [...AUDIO_OBJECT_MODEL_ROWS], staticGraph: true });
     runtime.bindAdapter({ applyPointer: fanOut });
     if (initialCamera) runtime.setActiveCamera(initialCamera.position, initialCamera.rotation, initialCamera.projection);
     return {
