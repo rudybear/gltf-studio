@@ -178,6 +178,9 @@ export type GraphViewProps = {
   testHookKey?: string;
 };
 
+/** UX-525: the most flow edges a graph may have and still animate them. */
+const MAX_ANIMATED_FLOW_EDGES = 200;
+
 function GraphViewInner(props: GraphViewProps) {
   const { graph, selectedNodeIndex, onSelectNode, diagnosticsByNode, onLiteralCommit, onPointerTextClick, onPointerIconClick } = props;
   const { onConnectValue, onConnectFlow, onConnectRejected, onDisconnectEdge, onRemoveNodes, onMoveNode, onDropOp, onCreateFromDrop, onRendered, focusRequest } = props;
@@ -646,6 +649,9 @@ function GraphViewInner(props: GraphViewProps) {
     setPendingDrop(null);
   }
 
+  // UX-525: each animated edge is its own never-ending CSS animation, repainted every frame even with the graph idle.
+  const staticFlowEdges = graph.edges.filter((edge) => edge.kind === "flow").length > MAX_ANIMATED_FLOW_EDGES;
+
   if (layoutError && !elkPositions) {
     return <div className="gcanvas-layout-pending gcanvas-layout-error">Layout failed: {layoutError}</div>;
   }
@@ -654,7 +660,7 @@ function GraphViewInner(props: GraphViewProps) {
   }
 
   return (
-    <div className="gcanvas-canvas-inner" ref={setCanvasRootEl} onDrop={handleDrop} onDragOver={handleDragOver} data-testid="gcanvas.canvas">
+    <div className={`gcanvas-canvas-inner${staticFlowEdges ? " gcanvas-static-flow" : ""}`} ref={setCanvasRootEl} onDrop={handleDrop} onDragOver={handleDragOver} data-testid="gcanvas.canvas">
       {layoutMode === "fallback" ? (
         <div className="gcanvas-banner gcanvas-banner-warning gcanvas-canvas-overlay-banner">
           Layout worker unavailable — laid out on the main thread instead. The graph is fully usable; layout may be slower to update for
