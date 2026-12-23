@@ -14,6 +14,7 @@ import { getBufferBytes, parseContainer, validateGltf21, type Container } from "
 import type { ExternalAssetsReport } from "@gltf-studio/engine-three";
 import { resolveExternalFile } from "../lib/external-files.js";
 import {
+  applyCommand,
   applyPatches,
   combineCommandParts,
   createDocument,
@@ -1120,8 +1121,12 @@ export const useAppStore = create<AppState>((set, get) => {
     const parsed = options.parsed ?? parseContainer(container);
     const baseDocument = createDocument(parsed);
     const recoveredPatches = options.recoveredPatches ?? [];
+    // UX-139: replayed as a command, not by swapping `json` in: `save()` only writes what is marked
+    // dirty, so an unmarked replay saved the pre-recovery bytes and cleared the journal.
     const document: EditorDocument =
-      recoveredPatches.length > 0 ? { ...baseDocument, json: applyPatches(baseDocument.json, recoveredPatches) } : baseDocument;
+      recoveredPatches.length > 0
+        ? applyCommand(baseDocument, { id: "recovery", label: "Recover unsaved changes", patches: recoveredPatches, inverse: [] })
+        : baseDocument;
     const history = new HistoryStack(document);
     const restoredPanelSizes = sidecarPanelSizes(options.sidecar);
 

@@ -71,7 +71,7 @@ test.describe("crash recovery (UX-125)", () => {
     await expect(page.getByTestId("recovery.message")).toContainText("simple-scene");
   });
 
-  test("Recover replays the journal and marks the project dirty again", async ({ page }) => {
+  test("Recover replays the journal, marks the project dirty, and the recovered state survives a reload (UX-139)", async ({ page }) => {
     await importFixtureAndEditWithoutConsolidating(page);
 
     await page.getByTestId("recovery.recover").click();
@@ -80,6 +80,12 @@ test.describe("crash recovery (UX-125)", () => {
     await expect(page.getByTestId("topbar.save-status")).toHaveText("Unsaved changes");
     // UX-123's debounce should still consolidate the recovered state normally.
     await expect(page.getByTestId("topbar.save-status")).toHaveText("Saved", { timeout: 8000 });
+
+    // UX-139: that save must have written the recovered state, not just cleared the journal.
+    await page.reload();
+    await expect(page.getByTestId("topbar.project-name")).toHaveText("simple-scene");
+    await expect(page.getByTestId("recovery.dialog")).toHaveCount(0);
+    await expect.poll(() => currentPositionX(page)).toBe(7);
   });
 
   test("Discard keeps the last-saved state and does not re-offer recovery on a later reload (SP-016)", async ({ page }) => {

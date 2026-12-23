@@ -134,6 +134,7 @@ process.
 - [UX-136] (active) While playing or paused (or while Play is starting), nothing replaces or drops the open document: opening a saved project, New project, deleting the open project, loading a starter, Import (button, file drop, folder grant) and crash-recovery Recover are refused with the lock message `Document locked while playing — Stop to edit.`, their dialog controls are disabled (`project-manager.locked-note` says why), and nothing is written or removed; a Copilot "Try in play" preview is instead stopped before the document is replaced.
 - [UX-137] (active) A `UX-123` checkpoint that is still being written when the user switches project or deletes it affects only the project it was taken from: the now-open project's metadata and save status are left alone, and a deleted project stays deleted.
 - [UX-138] (active) While a starter is being loaded, every starter Load control (gallery and project manager) is disabled and the chosen one reads "Loading…", so repeated clicks create one project; a failed load shows the `Couldn't load "<label>"` toast (`UX-109`) and the controls become usable again.
+- [UX-139] (active) The autosave that follows `recovery.recover` (`UX-125`) writes the recovered document, so the recovered changes are still there, with no recovery prompt, after the next reload.
 
 ### Tour entry point
 

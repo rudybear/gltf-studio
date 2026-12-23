@@ -14,7 +14,7 @@
 // `vi.importActual` to reach the unmocked class.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { indexedDB as fakeIndexedDB } from "fake-indexeddb";
-import { writeContainer, type Container } from "@gltfi/gltf";
+import { parseContainer, writeContainer, type Container } from "@gltfi/gltf";
 import type { StorageProvider } from "@gltf-studio/engine-api";
 
 vi.mock("@gltf-studio/storage", async (importOriginal) => {
@@ -28,7 +28,7 @@ vi.mock("@gltf-studio/storage", async (importOriginal) => {
 });
 
 const { useAppStore } = await import("./app-store.js");
-const { SceneEdit } = await import("@gltf-studio/editor-core");
+const { SceneEdit, applyCommand, createDocument, save } = await import("@gltf-studio/editor-core");
 const { IndexedDBStorage: RealIndexedDBStorage } = await vi.importActual<typeof import("@gltf-studio/storage")>("@gltf-studio/storage");
 
 function freshDbName(): string {
@@ -397,5 +397,46 @@ describe("an autosave in flight across a project switch or delete (UX-137)", () 
 
     expect(await useAppStore.getState().storage.listProjects()).toEqual([]);
     expect(useAppStore.getState().projectMeta).toBeNull();
+  });
+});
+
+describe("a plain edit-save-reload cycle (UX-123)", () => {
+  it("writes exactly the edited bytes and the same metadata, and reloads them with nothing to recover", async () => {
+    const before = { ...baseSceneJson(0), nodes: [{ name: "n" }] };
+    await useAppStore.getState().importGlb({ name: "plain.glb", bytes: glbBytes(before) });
+    const id = useAppStore.getState().projectId!;
+    const created = useAppStore.getState().projectMeta!;
+    const original = createDocument(parseContainer(glbBytes(before)));
+    const command = SceneEdit.setName(original, 0, "edited");
+    useAppStore.getState().dispatchCommand(command);
+    await vi.waitFor(() => expect(useAppStore.getState().saveStatus).toBe("saved"), { timeout: 4000 });
+
+    const { storage } = useAppStore.getState();
+    const stored = await storage.load(id);
+    expect(stored.container).toEqual(save(applyCommand(original, command)).report.bytes);
+    expect(stored.meta).toEqual({ id, name: "plain", createdAt: created.createdAt, updatedAt: expect.any(String) });
+    expect(Object.keys(stored.sidecar as object)).toEqual(["panelSizes"]);
+    expect((await storage.loadJournal(id)).patches).toEqual([]);
+
+    await useAppStore.getState().openProjectById(id);
+    expect(useAppStore.getState().recoveryOffer).toBeNull();
+    expect((useAppStore.getState().document!.json as { nodes: Array<{ name: string }> }).nodes[0]!.name).toBe("edited");
+  });
+});
+
+describe("recovered changes reach storage (UX-139)", () => {
+  it("saves the replayed journal, not the pre-recovery bytes", async () => {
+    const { storage } = useAppStore.getState();
+    const now = new Date().toISOString();
+    const meta = await storage.create({ name: "Crashed", createdAt: now, updatedAt: now });
+    await storage.save(meta.id, { meta, container: glbBytes(baseSceneJson(1)), sidecar: null });
+    await storage.autosaveJournal(meta.id, 0, [{ op: "replace", path: "/extras/counter", value: 99 }]);
+    await useAppStore.getState().openProjectById(meta.id);
+
+    useAppStore.getState().applyRecovery();
+    await vi.waitFor(async () => expect((await storage.loadJournal(meta.id)).patches).toEqual([]), { timeout: 4000 });
+
+    const saved = parseContainer((await storage.load(meta.id)).container).json as { extras: { counter: number } };
+    expect(saved.extras.counter).toBe(99);
   });
 });
