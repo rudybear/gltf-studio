@@ -249,6 +249,9 @@ logic.
 
 - `buildEmitView` (`emit-view.ts`) calls `importGraph(graph, { validate: false })`. The Script tab renders the CURRENT graph, which is routinely mid-edit and spec-invalid (empty scaffold, dangling references, backward flows); `importGraph` now throws `InteractivityValidationError` by default, which would blank the tab. Play (`PC-012`/`UX-132`) is the surface that refuses invalid graphs; the debug-play pipeline reuses `buildEmitView` only after `resolveGraph` has validated the graph. No requirement change.
 
+Follow-up note (`specs/ux-shell.md` UX-146): `script.apply` is disabled, with the reason as its tooltip, while
+the document is locked (play mode, or a pending recovery decision), rather than reporting "Applied" for a refused edit.
+
 ## Open questions
 
 - OPEN(UX-script-sugar-tbd): **the approved mockup renders script lines using an aspirational

@@ -28,6 +28,7 @@ vi.mock("@gltf-studio/storage", async (importOriginal) => {
 });
 
 const { useAppStore } = await import("./app-store.js");
+const { RECOVERY_LOCK_MESSAGE } = await import("../lib/edit-lock.js");
 const { AUTOSAVE_MAX_WAIT_MS, THUMBNAIL_MIN_INTERVAL_MS } = await import("../lib/autosave.js");
 const { SceneEdit, applyCommand, createDocument, save } = await import("@gltf-studio/editor-core");
 const { IndexedDBStorage: RealIndexedDBStorage } = await vi.importActual<typeof import("@gltf-studio/storage")>("@gltf-studio/storage");
@@ -749,6 +750,99 @@ describe("autosave cadence (UX-145)", () => {
     useAppStore.getState().applyRecovery();
     await advance(2000);
     expect(await onDisk(a)).toEqual({ name: "a", node: "edited", journal: 0 });
+  });
+});
+
+describe("editing while a recovery decision is pending (UX-146)", () => {
+  /** A project with one journaled, unconsolidated edit ("crashed"), opened so that the prompt is up. */
+  async function openCrashed(): Promise<string> {
+    const b = await openNew("b.glb");
+    const a = await openNew("a.glb");
+    await useAppStore.getState().openProjectById(b);
+    await useAppStore.getState().storage.autosaveJournal(a, 0, [{ op: "replace", path: "/nodes/0/name", value: "crashed" }]);
+    await useAppStore.getState().openProjectById(a);
+    return a;
+  }
+  const nodeNames = (): string[] => (useAppStore.getState().document!.json as { nodes: Array<{ name: string }> }).nodes.map((n) => n.name);
+
+  it("refuses every store edit and writes nothing, so the reload still offers the same edits", async () => {
+    const a = await openCrashed();
+    const state = useAppStore.getState();
+    rename0("newer");
+    state.deleteNode(0);
+    state.duplicateNode(0);
+    state.addPointerGraphNode("set", "/nodes/0/translation", "float3");
+    state.attachOnSelectPointerNode(0, "set");
+    state.attachOnSelectPlaySound(0);
+    state.attachOnSelectPlayAnimation(0, 0);
+    state.undo();
+    state.redo();
+    useAppStore.setState({ renderHost: {} as never });
+    await state.startPlay();
+    await state.deleteProject(a);
+    await sleep(PAST_DEBOUNCE_MS);
+
+    expect(nodeNames()).toEqual(["n"]);
+    expect(useAppStore.getState().playState).toBe("stopped");
+    expect(useAppStore.getState().history!.document.frozen).toBe(true);
+    expect(useAppStore.getState().toasts.at(-1)!.text).toBe(RECOVERY_LOCK_MESSAGE);
+    expect(await onDisk(a)).toEqual({ name: "a", node: "n", journal: 1 });
+    useAppStore.setState({ renderHost: null });
+    await useAppStore.getState().openProjectById(a);
+    expect(useAppStore.getState().recoveryOffer?.patches).toEqual([expect.objectContaining({ value: "crashed" })]);
+  });
+
+  it("Recover ends the lock and saves exactly the recovered document", async () => {
+    const a = await openCrashed();
+    useAppStore.getState().applyRecovery();
+    expect(useAppStore.getState().history!.document.frozen).toBe(false);
+    await sleep(PAST_DEBOUNCE_MS);
+    expect(await onDisk(a)).toEqual({ name: "a", node: "crashed", journal: 0 });
+    rename0("after");
+    expect(nodeNames()).toEqual(["after"]);
+  });
+
+  it("Discard ends the lock and leaves exactly the last saved document", async () => {
+    const a = await openCrashed();
+    const saved = (await useAppStore.getState().storage.load(a)).container;
+    await useAppStore.getState().discardRecovery();
+    await sleep(PAST_DEBOUNCE_MS);
+    expect((await useAppStore.getState().storage.load(a)).container).toEqual(saved);
+    expect((await useAppStore.getState().storage.loadJournal(a)).patches).toEqual([]);
+    expect(useAppStore.getState().history!.document.frozen).toBe(false);
+    rename0("after");
+    expect(nodeNames()).toEqual(["after"]);
+  });
+
+  it("keeps the prompt and the lock when Discard cannot be saved", async () => {
+    const a = await openCrashed();
+    const { storage } = useAppStore.getState();
+    const save = storage.save;
+    storage.save = async () => {
+      throw new Error("quota");
+    };
+    await useAppStore.getState().discardRecovery();
+    storage.save = save;
+
+    expect(useAppStore.getState().recoveryOffer).not.toBeNull();
+    expect(useAppStore.getState().history!.document.frozen).toBe(true);
+    expect(await onDisk(a)).toMatchObject({ journal: 1 });
+  });
+
+  it("leaves the journal alone through open, new, import, rename and duplicate, which stay available", async () => {
+    const a = await openCrashed();
+    const other = (await useAppStore.getState().storage.listProjects()).find((p) => p.id !== a)!.id;
+    await useAppStore.getState().duplicateProject(a);
+    await useAppStore.getState().renameProject(a, "renamed");
+    expect(await onDisk(a)).toEqual({ name: "renamed", node: "n", journal: 1 });
+
+    for (const leave of [() => useAppStore.getState().openProjectById(other), () => useAppStore.getState().newProjectFromManager(), () => openNew("imported.glb")]) {
+      await useAppStore.getState().openProjectById(a);
+      await leave();
+      expect(useAppStore.getState().recoveryOffer).toBeNull();
+      expect(useAppStore.getState().history!.document.frozen).toBe(false);
+      expect(await onDisk(a)).toEqual({ name: "renamed", node: "n", journal: 1 });
+    }
   });
 });
 

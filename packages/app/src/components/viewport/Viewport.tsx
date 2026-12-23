@@ -3,6 +3,7 @@ import { createThreeRenderHost, type ThreeRenderHost } from "@gltf-studio/engine
 import type { CameraPose, GizmoMode, PickResult } from "@gltf-studio/engine-api";
 import { SceneEdit, type TransformFields } from "@gltf-studio/editor-core";
 import { useAppStore, getActivePlayController } from "../../store/app-store";
+import { isRecoveryPending } from "../../lib/edit-lock.js";
 import { audioEmitterNodeIndices, audioZoneNodeIndices, boundingVolumeNodeIndices, lightNodeIndices, type GltfJsonShape } from "../../lib/gltf-scene";
 import { resolveExternalFile } from "../../lib/external-files.js";
 import { sceneSourceOf } from "../../lib/scene-source.js";
@@ -88,6 +89,7 @@ export function Viewport(): JSX.Element {
   const hoveredNodeIndex = useAppStore((s) => s.hoveredNodeIndex);
   const gizmoMode = useAppStore((s) => s.gizmoMode);
   const playState = useAppStore((s) => s.playState);
+  const recoveryPending = useAppStore(isRecoveryPending);
   const selectNode = useAppStore((s) => s.selectNode);
   const setHover = useAppStore((s) => s.setHover);
   const setGizmoMode = useAppStore((s) => s.setGizmoMode);
@@ -461,12 +463,12 @@ export function Viewport(): JSX.Element {
   useEffect(() => {
     const host = hostRef.current!;
     if (!sceneReady) return;
-    if (selectedNodeIndex !== null && playState === "stopped" && tryInPlayEntryId === null) {
+    if (selectedNodeIndex !== null && playState === "stopped" && tryInPlayEntryId === null && !recoveryPending) {
       host.attachGizmo(selectedNodeIndex, gizmoMode);
     } else {
       host.detachGizmo();
     }
-  }, [selectedNodeIndex, gizmoMode, history, sceneReady, playState, tryInPlayEntryId, reloadSeq]);
+  }, [selectedNodeIndex, gizmoMode, history, sceneReady, playState, tryInPlayEntryId, reloadSeq, recoveryPending]);
 
   // Gizmo drag/commit (UX-305, RH-003): the "drag" phase is already live —
   // TransformControls writes straight to the object's transform, which the
@@ -656,7 +658,7 @@ export function Viewport(): JSX.Element {
     // unconditionally, so it can't leak into the next gesture.
     const dragged = wasDrag(e);
     pointerDownPos.current = null;
-    if (!document || playState !== "stopped") return;
+    if (!document || playState !== "stopped" || recoveryPending) return;
     if (dragged) return; // an orbit pan (OrbitControls' default right-button action), not a context-menu request.
     const rect = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * 2 - 1;

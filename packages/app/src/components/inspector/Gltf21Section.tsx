@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Gltf21Edit, isGltf21Active, listUniqueIds, type EditorDocument } from "@gltf-studio/editor-core";
 import { useAppStore } from "../../store/app-store";
+import { isRecoveryPending } from "../../lib/edit-lock.js";
 import type { GltfJsonShape, GltfNodeJson } from "../../lib/gltf-scene";
 import { eulerDegToQuat, quatToEulerDeg, type EulerDeg, type Quat } from "../../lib/transform-math";
 import { PointerButton } from "./PointerButton";
@@ -31,7 +32,8 @@ export function Gltf21Section({
 }): JSX.Element {
   const dispatchCommand = useAppStore((s) => s.dispatchCommand);
   const playState = useAppStore((s) => s.playState);
-  const disabled = playState !== "stopped";
+  const recoveryPending = useAppStore(isRecoveryPending);
+  const disabled = playState !== "stopped" || recoveryPending;
   const core = isGltf21Active(json);
   const visible = core ? (node.visible ?? true) : (node.extensions?.KHR_node_visibility?.visible ?? true);
   const bv = node.boundingVolume;

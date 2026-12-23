@@ -88,6 +88,36 @@ test.describe("crash recovery (UX-125)", () => {
     await expect.poll(() => currentPositionX(page)).toBe(7);
   });
 
+  test("locks editing until a choice is made, with the prompt reachable in fullscreen (UX-146)", async ({ page }) => {
+    await importFixtureAndEditWithoutConsolidating(page);
+    await expect(page.getByTestId("recovery.dialog")).toBeVisible();
+    const banner = page.getByTestId("locked-banner");
+    await expect(banner).toContainText("Recover or Discard to edit");
+    await expect(page.getByTestId("playbar.play")).toBeDisabled();
+
+    await page.getByTestId("scene-tree.row.1").click();
+    await expect(page.getByTestId("inspector.transform.position-x")).toBeDisabled();
+    const rows = await page.locator('[data-testid^="scene-tree.row."]').count();
+    await page.keyboard.press("Delete");
+    await expect(page.locator('[data-testid^="scene-tree.row."]')).toHaveCount(rows);
+
+    // Longer than the debounce: nothing was written, so a reload offers the same edit again.
+    await page.waitForTimeout(2500);
+    await page.reload();
+    await expect(page.getByTestId("recovery.dialog")).toBeVisible();
+
+    await page.getByTestId("viewport.fullscreen-toggle").click();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement?.id ?? null)).toBe("viewport");
+    // Hit-testable inside the fullscreen element, not merely present in the DOM.
+    await page.getByTestId("recovery.discard").click();
+    await expect(page.getByTestId("recovery.dialog")).toHaveCount(0);
+    await expect(banner).toHaveCount(0);
+    await page.evaluate(() => document.exitFullscreen());
+
+    await page.getByTestId("scene-tree.row.1").click();
+    await expect(page.getByTestId("inspector.transform.position-x")).toBeEnabled();
+  });
+
   test("Discard keeps the last-saved state and does not re-offer recovery on a later reload (SP-016)", async ({ page }) => {
     await importFixtureAndEditWithoutConsolidating(page);
 

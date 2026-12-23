@@ -1,5 +1,6 @@
 import { SceneEdit, type EditorDocument, type TransformFields } from "@gltf-studio/editor-core";
 import { useAppStore } from "../../store/app-store";
+import { isRecoveryPending } from "../../lib/edit-lock.js";
 import type { GltfNodeJson } from "../../lib/gltf-scene";
 import { eulerDegToQuat, quatToEulerDeg, type EulerDeg, type Quat } from "../../lib/transform-math";
 import { PointerButton } from "./PointerButton";
@@ -32,7 +33,8 @@ export function TransformSection({
   // frozen-document pre-check (DOC-031/DOC-037) — this only disables the
   // visible affordance so it doesn't look editable while playing/paused.
   const playState = useAppStore((s) => s.playState);
-  const editingDisabled = playState !== "stopped";
+  const recoveryPending = useAppStore(isRecoveryPending);
+  const editingDisabled = playState !== "stopped" || recoveryPending;
 
   const translation = (node.translation ?? [0, 0, 0]) as [number, number, number];
   const rotationQuat = (node.rotation ?? [0, 0, 0, 1]) as Quat;

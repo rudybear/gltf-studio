@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import type { EngineKind } from "@gltf-studio/engine-api";
 import { useAppStore } from "../../store/app-store";
+import { isRecoveryPending, RECOVERY_LOCK_MESSAGE } from "../../lib/edit-lock.js";
 import { useSystemPrefersDark } from "../../hooks/use-system-theme";
 import { HistoryDropdown } from "./HistoryDropdown";
 import { filesFromDataTransfer } from "../../lib/file-drop.js";
@@ -71,6 +72,7 @@ export function TopBar(): JSX.Element {
   const openSettings = useSettingsState((s) => s.open);
   const playState = useAppStore((s) => s.playState);
   const playStarting = useAppStore((s) => s.playStarting);
+  const recoveryPending = useAppStore(isRecoveryPending);
   const playEngine = useAppStore((s) => s.playEngine);
   const playDebug = useAppStore((s) => s.playDebug);
   const startPlay = useAppStore((s) => s.startPlay);
@@ -239,8 +241,8 @@ export function TopBar(): JSX.Element {
         <button
           className="btn icon-only"
           data-testid="playbar.play"
-          disabled={!hasDocument || playState === "playing" || playStarting}
-          title={!hasDocument ? "Import a .glb first." : playStarting ? "Starting…" : playState === "paused" ? "Resume" : "Play"}
+          disabled={!hasDocument || playState === "playing" || playStarting || recoveryPending}
+          title={!hasDocument ? "Import a .glb first." : recoveryPending ? RECOVERY_LOCK_MESSAGE : playStarting ? "Starting…" : playState === "paused" ? "Resume" : "Play"}
           onClick={() => {
             if (playState === "paused") resumePlay();
             else void startPlay();

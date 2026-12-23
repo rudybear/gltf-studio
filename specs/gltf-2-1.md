@@ -95,6 +95,9 @@ activates them).
 
 - Note (2026-12-02): `collectPointerWarnings` (GTF-062) now also runs the Object Model table pass of `validateGraphPointers` against the built-in table plus Studio's registered draft audio rows (`AUDIO_OBJECT_MODEL_ROWS`, specs/engine-api.md `AH-004`): `GV173` (unknown pointer), `GV174` (type mismatch), `GV175` (write to a read-only pointer), all surfaced as Console warnings and never blocking Play.
 
+Follow-up note (`specs/ux-shell.md` UX-146): the inspector's glTF 2.1 section is disabled while a recovery
+decision is pending, as it already is during play.
+
 ## Open questions
 
 - OPEN(GTF-sidecar-tbd): persisting the sibling files of an imported external-asset document (today ephemeral, GTF-006) would need a storage-provider addition.

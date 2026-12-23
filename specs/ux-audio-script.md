@@ -234,6 +234,9 @@ Prefix: `UX`. This file owns the `UX-14xx` block.
   parse-worker-chunk-dirty) already cover both chunks together since they join every matching file
   before searching.
 
+Follow-up note (`specs/ux-shell.md` UX-146): `audio-script.apply` is disabled, with the reason as its tooltip,
+while the document is locked (play mode, or a pending recovery decision).
+
 ## Open questions
 
 - RESOLVED (was OPEN(UX-audio-script-registry-r2-tbd)): `audio-canvas`'s node registry/canvas

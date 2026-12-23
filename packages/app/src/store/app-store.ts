@@ -72,6 +72,7 @@ import { resolveUrisFromDirectory, type DirectoryHandleLike } from "@gltf-studio
 import { buildEmptySceneGlb } from "../lib/empty-scene.js";
 import { createAutosaveScheduler, tryCaptureThumbnail, THUMBNAIL_MIN_INTERVAL_MS } from "../lib/autosave.js";
 import { checkoutProject, readLastProjectId, rememberLastProjectId, type ProjectCheckout } from "../lib/project-lifecycle.js";
+import { editLockMessage, isRecoveryPending, RECOVERY_LOCK_MESSAGE } from "../lib/edit-lock.js";
 import { withSpecCorrectHandlers } from "../lib/legacy-export.js";
 import { buildShareLink, decodeShareLink, readShareHash } from "../lib/share.js";
 import { buildBreakpointEmitView, resolveBreakpointLine } from "../lib/script-breakpoints.js";
@@ -1054,6 +1055,8 @@ async function runAutosave(): Promise<void> {
   }
   const { history, storage, projectId, projectMeta, projectName, panelSizes, renderHost } = useAppStore.getState();
   if (!history || !projectId || !projectMeta) return;
+  // UX-146: a save() would clear the journal the user has not decided about yet.
+  if (isRecoveryPending(useAppStore.getState())) return;
   if (renames.has(projectId)) {
     scheduleAutosave();
     return;
@@ -1235,6 +1238,21 @@ export const useAppStore = create<AppState>((set, get) => {
     const { playState, playStarting, pushToast } = get();
     if (playState === "stopped" && !playStarting) return false;
     pushToast("Document locked while playing — Stop to edit.");
+    return true;
+  }
+
+  /** UX-106/UX-146: refuses an edit of the open document, with the reason as a toast. */
+  function refuseIfEditLocked(): boolean {
+    const message = editLockMessage(get());
+    if (message === null) return false;
+    get().pushToast(message);
+    return true;
+  }
+
+  /** UX-146: what would freeze, replace in place or delete the project awaiting a recovery decision. */
+  function refuseWhileRecoveryPending(): boolean {
+    if (!isRecoveryPending(get())) return false;
+    get().pushToast(RECOVERY_LOCK_MESSAGE);
     return true;
   }
 
@@ -1519,6 +1537,7 @@ export const useAppStore = create<AppState>((set, get) => {
   },
 
   dispatchCommand(command) {
+    if (refuseWhileRecoveryPending()) return;
     const { history, storage, projectId, journalSinceRev, log, pushToast, playState } = get();
     if (!history || !projectId) return;
     // DOC-031/DOC-037: UI command dispatch must prevent commands from
@@ -1553,7 +1572,7 @@ export const useAppStore = create<AppState>((set, get) => {
 
   undo() {
     const { history, storage, projectId, journalSinceRev, playState, pushToast } = get();
-    if (!history || !history.canUndo()) return;
+    if (!history || !history.canUndo() || refuseWhileRecoveryPending()) return;
     if (playState !== "stopped") {
       pushToast("Document locked while playing — Stop to edit.");
       return;
@@ -1584,7 +1603,7 @@ export const useAppStore = create<AppState>((set, get) => {
 
   redo() {
     const { history, storage, projectId, journalSinceRev, playState, pushToast } = get();
-    if (!history || !history.canRedo()) return;
+    if (!history || !history.canRedo() || refuseWhileRecoveryPending()) return;
     if (playState !== "stopped") {
       pushToast("Document locked while playing — Stop to edit.");
       return;
@@ -1692,6 +1711,8 @@ export const useAppStore = create<AppState>((set, get) => {
   },
 
   async startPlay() {
+    // UX-146: Play freezes the document and Stop unfreezes it, which would lift the recovery lock.
+    if (refuseWhileRecoveryPending()) return;
     const { renderHost, history, document, playEngine, playDebug, pushToast, log, scriptBreakpoints, audioHost } = get();
     // `playStarting` (not just `playState !== "stopped"`) is the re-entrancy
     // guard: `playState` itself doesn't flip to "playing" until AFTER the
@@ -1896,6 +1917,7 @@ export const useAppStore = create<AppState>((set, get) => {
    * keyboard shortcut (`App.tsx`).
    */
   deleteNode(nodeIndex) {
+    if (refuseIfEditLocked()) return;
     const { history, dispatchCommand, selectNode } = get();
     if (!history) return;
     const { command, parentIndex } = SceneEdit.removeNode(history.document, nodeIndex);
@@ -1920,6 +1942,7 @@ export const useAppStore = create<AppState>((set, get) => {
   },
 
   duplicateNode(nodeIndex) {
+    if (refuseIfEditLocked()) return;
     const { history, dispatchCommand, selectNode } = get();
     if (!history) return;
     const { command, index } = SceneEdit.duplicateNode(history.document, nodeIndex);
@@ -2084,6 +2107,7 @@ export const useAppStore = create<AppState>((set, get) => {
   },
 
   confirmPointerPicker(path, signature) {
+    if (refuseIfEditLocked()) return;
     const { history, dispatchCommand, pointerPickerRequest, pushToast } = get();
     if (!history || !pointerPickerRequest) return;
     // pointer/interpolate only accepts float-family types (GV159); the dialog disables other properties, this is the backstop.
@@ -2125,6 +2149,7 @@ export const useAppStore = create<AppState>((set, get) => {
   },
 
   addPointerGraphNode(kind, pointerPath, signature) {
+    if (refuseIfEditLocked()) return;
     const { history, dispatchCommand, setActiveDockTab, pushToast } = get();
     if (!history) return;
     const addCmd = GraphEdit.addPointerNode(history.document, 0, kind, pointerPath, signature);
@@ -2139,6 +2164,7 @@ export const useAppStore = create<AppState>((set, get) => {
   },
 
   attachOnSelectPointerNode(nodeIndex, kind) {
+    if (refuseIfEditLocked()) return;
     const { history, dispatchCommand, setActiveDockTab, selectGraphNode, requestGraphNodeFocus, openPointerPicker, pushToast } = get();
     if (!history) return;
     const graphIndex = 0; // same hardcoded-graph-0 convention `addPointerGraphNode` already uses.
@@ -2183,6 +2209,7 @@ export const useAppStore = create<AppState>((set, get) => {
   },
 
   attachOnSelectPlaySound(nodeIndex) {
+    if (refuseIfEditLocked()) return;
     const { history, dispatchCommand, setActiveDockTab, selectGraphNode, requestGraphNodeFocus, pushToast } = get();
     if (!history) return;
     const json = history.document.json as {
@@ -2238,6 +2265,7 @@ export const useAppStore = create<AppState>((set, get) => {
   },
 
   attachOnSelectPlayAnimation(nodeIndex, animationIndex) {
+    if (refuseIfEditLocked()) return;
     const { history, dispatchCommand, setActiveDockTab, selectGraphNode, requestGraphNodeFocus, pushToast } = get();
     if (!history) return;
     const json = history.document.json as { animations?: Array<{ name?: string }> };
@@ -2361,6 +2389,7 @@ export const useAppStore = create<AppState>((set, get) => {
   },
 
   acceptCopilotProposal(entryId) {
+    if (refuseWhileRecoveryPending()) return;
     const { history, storage, projectId, journalSinceRev, playState, pushToast, copilotThread } = get();
     if (!history || !projectId) return;
     const entry = copilotThread.find((e) => e.id === entryId);
@@ -2677,7 +2706,11 @@ export const useAppStore = create<AppState>((set, get) => {
       // journal is ahead of it.
       installProject(data.meta, data.container, { sidecar: data.sidecar });
       if (pendingPatches.length > 0) {
+        // UX-146: locked the way Play locks it (DOC-031) until Recover or Discard.
+        const history = get().history!;
+        history.freeze();
         set({
+          document: history.document,
           recoveryOffer: {
             projectId: id,
             projectName: data.meta.name,
@@ -2760,7 +2793,7 @@ export const useAppStore = create<AppState>((set, get) => {
 
   async deleteProject(id) {
     const { storage, projectId, log, pushToast } = get();
-    if (id === projectId && refuseWhilePlaying()) return;
+    if (id === projectId && (refuseWhilePlaying() || refuseWhileRecoveryPending())) return;
     try {
       if (id === projectId) await endTryInPlay();
       const deletion = storage.delete(id);
@@ -2810,28 +2843,37 @@ export const useAppStore = create<AppState>((set, get) => {
   async discardRecovery() {
     const { recoveryOffer, storage, log } = get();
     if (!recoveryOffer) return;
+    const { projectId: id } = recoveryOffer;
     try {
       // SP-016: any successful save clears the journal -- re-saving the
       // already-installed last-saved data as-is is enough to drop the stale
       // patches (without this, reopening the same project again would
       // re-offer the same recovery prompt for patches already declined).
-      await writeRecord(recoveryOffer.projectId, () =>
-        storage.save(recoveryOffer.projectId, {
+      await writeRecord(id, () =>
+        storage.save(id, {
           meta: recoveryOffer.meta,
           container: recoveryOffer.container,
           sidecar: recoveryOffer.sidecar
         })
       );
     } catch (error) {
-      log("error", `Failed to clear recovered journal: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      // Dismiss the prompt only AFTER the save (and its journal clear) has
-      // committed -- or failed. Hiding it first made "prompt gone" a false
-      // durability signal: a reload right after Discard could beat the
-      // IndexedDB write and re-offer the same stale journal (SP-016 flake).
-      // A second click while the save is in flight just repeats the same
-      // idempotent save.
-      if (get().recoveryOffer === recoveryOffer) set({ recoveryOffer: null });
+      // UX-146: the journal is still there, so the prompt and the lock stay.
+      const message = error instanceof Error ? error.message : String(error);
+      log("error", `Failed to clear recovered journal: ${message}`);
+      get().pushToast(`Discard failed: ${message}`);
+      return;
+    }
+    // Dismiss the prompt only AFTER the save (and its journal clear) has committed. Hiding it
+    // first made "prompt gone" a false durability signal: a reload right after Discard could beat
+    // the IndexedDB write and re-offer the same stale journal (SP-016 flake). A second click while
+    // the save is in flight just repeats the same idempotent save.
+    if (get().recoveryOffer?.projectId !== id) return;
+    const { history, projectId } = get();
+    if (projectId === id && history) {
+      history.unfreeze();
+      set({ recoveryOffer: null, document: history.document });
+    } else {
+      set({ recoveryOffer: null });
     }
   },
 

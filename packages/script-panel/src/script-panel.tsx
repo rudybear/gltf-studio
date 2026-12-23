@@ -58,6 +58,8 @@ export type ScriptPanelProps = {
   /** Which `extensions.KHR_interactivity.graphs[N]` to show/edit. Defaults to 0. */
   graphIndex?: number;
   dispatchCommand: (command: Command) => void;
+  /** Why edits are refused right now (play mode, a pending recovery): Apply is disabled and says so. */
+  lockedReason?: string | null;
   /** Behavior-graph-canvas selection (app-store's `selectedGraphNodeIndex`) — drives UX-712 cross-highlight. */
   selectedNodeIndex: number | null;
   /**
@@ -242,6 +244,7 @@ export function ScriptPanel({
   document,
   graphIndex = 0,
   dispatchCommand,
+  lockedReason,
   selectedNodeIndex,
   focusRequest,
   onLog,
@@ -991,7 +994,7 @@ export function ScriptPanel({
           <button className="script-btn" data-testid="script.edit-toggle" disabled={!rawGraph} onClick={toggleMode}>
             {mode === "edit" ? "Done" : "Edit"}
           </button>
-          <button className="script-btn script-btn-primary" data-testid="script.apply" disabled={!canApply} onClick={handleApply}>
+          <button className="script-btn script-btn-primary" data-testid="script.apply" disabled={!canApply || Boolean(lockedReason)} title={lockedReason ?? undefined} onClick={handleApply}>
             Apply → Graph
           </button>
           <span

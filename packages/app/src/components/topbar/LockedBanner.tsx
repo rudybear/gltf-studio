@@ -1,4 +1,5 @@
 import { useAppStore } from "../../store/app-store";
+import { isRecoveryPending, PLAY_LOCK_MESSAGE, RECOVERY_LOCK_MESSAGE } from "../../lib/edit-lock.js";
 
 /**
  * specs/ux-shell.md UX-100/UX-106/UX-107/UX-113: the play-state locked
@@ -9,10 +10,12 @@ import { useAppStore } from "../../store/app-store";
  */
 export function LockedBanner(): JSX.Element | null {
   const playState = useAppStore((s) => s.playState);
+  const recoveryPending = useAppStore(isRecoveryPending);
 
-  if (playState === "stopped") return null;
+  if (playState === "stopped" && !recoveryPending) return null;
 
-  const text = playState === "paused" ? "Playback paused — Stop to edit." : "Document locked while playing — Stop to edit.";
+  // UX-146: the same banner for a pending recovery decision; Play is refused then, so never both.
+  const text = playState === "paused" ? "Playback paused — Stop to edit." : playState === "playing" ? PLAY_LOCK_MESSAGE : RECOVERY_LOCK_MESSAGE;
 
   return (
     <div className="locked-banner" data-testid="locked-banner" data-play-state={playState}>

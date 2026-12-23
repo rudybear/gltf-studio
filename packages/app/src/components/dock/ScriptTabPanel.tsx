@@ -15,6 +15,7 @@
 // never runs before then either.
 import { lazy, Suspense } from "react";
 import { useAppStore } from "../../store/app-store";
+import { editLockMessage } from "../../lib/edit-lock.js";
 import { Placeholder } from "./Placeholder";
 
 const LazyScriptPanel = lazy(() => import("@gltf-studio/script-panel").then((m) => ({ default: m.ScriptPanel })));
@@ -22,6 +23,7 @@ const LazyScriptPanel = lazy(() => import("@gltf-studio/script-panel").then((m) 
 export function ScriptTabPanel(): JSX.Element {
   const document = useAppStore((s) => s.document);
   const dispatchCommand = useAppStore((s) => s.dispatchCommand);
+  const lockedReason = useAppStore(editLockMessage);
   const selectedGraphNodeIndex = useAppStore((s) => s.selectedGraphNodeIndex);
   const selectedGraphIndex = useAppStore((s) => s.selectedGraphIndex);
   const setSelectedGraphIndex = useAppStore((s) => s.setSelectedGraphIndex);
@@ -66,6 +68,7 @@ export function ScriptTabPanel(): JSX.Element {
           document={document}
           graphIndex={graphCount > 1 ? selectedGraphIndex : 0}
           dispatchCommand={dispatchCommand}
+          lockedReason={lockedReason}
           selectedNodeIndex={selectedGraphNodeIndex}
           focusRequest={scriptNodeFocusRequest}
           onLog={log}

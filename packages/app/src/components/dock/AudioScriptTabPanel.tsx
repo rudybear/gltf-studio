@@ -17,6 +17,7 @@ import { useMemo, lazy, Suspense } from "react";
 import { mapAudioGraph, identifyMappedNode, findMappedNode } from "@gltf-studio/audio-canvas";
 import type { AudioEmitter, AudioEmitterSource, KHRGraph } from "audio-graph-js";
 import { useAppStore } from "../../store/app-store";
+import { editLockMessage } from "../../lib/edit-lock.js";
 import { runAudioDebugAudition } from "../../lib/audio-debug-audition.js";
 import { Placeholder } from "./Placeholder";
 
@@ -41,6 +42,7 @@ const AUDIO_DEBUG_GRAPH_INDEX = 0;
 export function AudioScriptTabPanel(): JSX.Element {
   const document = useAppStore((s) => s.document);
   const dispatchCommand = useAppStore((s) => s.dispatchCommand);
+  const lockedReason = useAppStore(editLockMessage);
   const selectedAudioGraphNodeIndex = useAppStore((s) => s.selectedAudioGraphNodeIndex);
   const jumpAudioScriptNodeToGraph = useAppStore((s) => s.jumpAudioScriptNodeToGraph);
   const log = useAppStore((s) => s.log);
@@ -69,6 +71,7 @@ export function AudioScriptTabPanel(): JSX.Element {
           document={document}
           graphIndex={0}
           dispatchCommand={dispatchCommand}
+          lockedReason={lockedReason}
           selectedNodeIndex={selection?.type === "node" ? selection.rawIndex : null}
           selectedSourceIndex={selection?.type === "source" ? selection.sourceIndex : null}
           onLog={log}

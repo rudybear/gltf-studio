@@ -36,6 +36,8 @@ export type AudioScriptPanelProps = {
   /** Which `extensions.KHR_audio_graph.graphs[N]` to show/edit. Defaults to 0. */
   graphIndex?: number;
   dispatchCommand: (command: Command) => void;
+  /** Why edits are refused right now (play mode, a pending recovery): Apply is disabled and says so. */
+  lockedReason?: string | null;
   /** specs/ux-audio-script.md UX-1400: the audio-graph canvas's selection, pre-resolved by the caller (AudioScriptTabPanel.tsx) via `@gltf-studio/audio-canvas`'s `identifyMappedNode` — a `graph.nodes[]` index, or `null` when nothing/a non-node entity is selected. Kept as a bare number here (not `AudioEntity`) so this package takes no dependency on `@gltf-studio/audio-canvas`. */
   selectedNodeIndex: number | null;
   /** Same idea, for a selected synthetic `audio-buffer-source` canvas entity (a `KHR_audio_emitter` source index) — mutually exclusive with `selectedNodeIndex` (the canvas selects at most one entity). */
@@ -106,6 +108,7 @@ export function AudioScriptPanel({
   document,
   graphIndex = 0,
   dispatchCommand,
+  lockedReason,
   selectedNodeIndex,
   selectedSourceIndex,
   onLog,
@@ -498,7 +501,7 @@ export function AudioScriptPanel({
           <button className="audio-script-btn" data-testid="audio-script.edit-toggle" onClick={toggleMode}>
             {mode === "edit" ? "Done" : "Edit"}
           </button>
-          <button className="audio-script-btn audio-script-btn-primary" data-testid="audio-script.apply" disabled={!canApply} onClick={handleApply}>
+          <button className="audio-script-btn audio-script-btn-primary" data-testid="audio-script.apply" disabled={!canApply || Boolean(lockedReason)} title={lockedReason ?? undefined} onClick={handleApply}>
             Apply → Audio graph
           </button>
           {onDebugAudition ? (
