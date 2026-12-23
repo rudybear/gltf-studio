@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { PNG } from "pngjs";
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { buildInspectorFixtureBytes, INSPECTOR_FIXTURE_NAME } from "./inspector-fixture.js";
-import { expandPalette, waitForNodesSettled } from "./graph-canvas-test-helpers.js";
+import { expandPalette, GRAPH_CANVAS_VIEWPORT, waitForNodesSettled } from "./graph-canvas-test-helpers.js";
 import {
   buildLightsFixtureBytes,
   buildLightsPlayFixtureBytes,
@@ -246,6 +246,10 @@ test.describe("Light helpers: selected-always + shared all-helpers toggle, never
 });
 
 test.describe("Pointer picker reaches a light property (specs/ux-pointer-picker.md UX-901 r2/UX-909)", () => {
+  // At 1280px the details panel overlays the new node's pointer icon. A click there only lands if Playwright's
+  // retry scrolls the pane and hits the icon before React Flow scrolls it back, a race a slow machine loses.
+  test.use({ viewport: GRAPH_CANVAS_VIEWPORT });
+
   test("the Lights tree section lists the fixture's Spot/Sun lights; selecting Spot shows its full type-gated property list (color/intensity/range/both cone angles, since Spot IS a spot); confirming a light property writes the graph node's pointer config", async ({ page }) => {
     await importLightsFixture(page);
     await expandPalette(page);
