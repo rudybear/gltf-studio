@@ -1004,6 +1004,8 @@ function sidecarPanelSizes(sidecar: unknown): Partial<PanelSizes> | undefined {
  * assignment) has completed.
  */
 let autosaveInFlight = false;
+/** UX-137: deletions by project id, so an autosave that was already writing when one ran can undo its own re-creation. */
+const deletions = new Map<string, Promise<boolean>>();
 const autosaveScheduler = createAutosaveScheduler(() => {
   void runAutosave();
 });
@@ -1032,6 +1034,15 @@ async function runAutosave(): Promise<void> {
     };
     await storage.save(projectId, { meta, container: result.report.bytes as Uint8Array, sidecar: { panelSizes } });
 
+    // UX-137: the project may have been deleted, or another one opened, during the awaits above.
+    // A deleted one was just written back, so delete it again; either way, state that now describes
+    // a different project must not receive this save's metadata.
+    if (await deletions.get(projectId)) await storage.delete(projectId);
+    if (useAppStore.getState().projectId !== projectId) {
+      if (useAppStore.getState().projectManagerOpen) void useAppStore.getState().refreshProjects();
+      return;
+    }
+
     // A newer edit may have landed while `save()`/the thumbnail capture were
     // in flight (both `await`); `saveStatus` would already read "unsaved"
     // for it (dispatchCommand/undo/redo set that synchronously) -- only
@@ -1053,7 +1064,7 @@ async function runAutosave(): Promise<void> {
     if (afterSave.projectManagerOpen) void useAppStore.getState().refreshProjects();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    useAppStore.setState({ saveStatus: "unsaved" });
+    if (useAppStore.getState().projectId === projectId) useAppStore.setState({ saveStatus: "unsaved" });
     useAppStore.getState().log("error", `Autosave failed: ${message}`);
     useAppStore.getState().pushToast(`Autosave failed: ${message}`);
   } finally {
@@ -2671,7 +2682,9 @@ export const useAppStore = create<AppState>((set, get) => {
     if (id === projectId && refuseWhilePlaying()) return;
     try {
       if (id === projectId) await endTryInPlay();
-      await storage.delete(id);
+      const deletion = storage.delete(id);
+      deletions.set(id, deletion.then(() => true, () => false));
+      await deletion;
       set((state) => ({ projects: state.projects.filter((p) => p.id !== id) }));
       if (id === projectId) {
         // The open project was just deleted out from under itself -- back

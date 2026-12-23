@@ -28,6 +28,7 @@ vi.mock("@gltf-studio/storage", async (importOriginal) => {
 });
 
 const { useAppStore } = await import("./app-store.js");
+const { SceneEdit } = await import("@gltf-studio/editor-core");
 const { IndexedDBStorage: RealIndexedDBStorage } = await vi.importActual<typeof import("@gltf-studio/storage")>("@gltf-studio/storage");
 
 function freshDbName(): string {
@@ -320,5 +321,81 @@ describe("replacing the document while playing (UX-136)", () => {
     await useAppStore.getState().deleteProject(otherId);
     expect((await useAppStore.getState().storage.listProjects()).map((p) => p.id)).toEqual([openId]);
     useAppStore.setState({ playState: "stopped" });
+  });
+});
+
+describe("an autosave in flight across a project switch or delete (UX-137)", () => {
+  /** Holds the next autosave open inside its thumbnail capture (a real await in runAutosave) until released. */
+  function holdAutosave(): { started: Promise<void>; release: () => void } {
+    let release!: () => void;
+    let markStarted!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const started = new Promise<void>((r) => (markStarted = r));
+    const snapshot = async (): Promise<undefined> => {
+      markStarted();
+      await gate;
+      return undefined;
+    };
+    useAppStore.setState({ renderHost: { snapshot } as never });
+    return { started, release };
+  }
+
+  async function open(name: string): Promise<string> {
+    await useAppStore.getState().importGlb({ name, bytes: glbBytes({ ...baseSceneJson(0), nodes: [{ name: "n" }] }) });
+    return useAppStore.getState().projectId!;
+  }
+
+  function edit(): void {
+    useAppStore.getState().dispatchCommand(SceneEdit.setName(useAppStore.getState().history!.document, 0, "edited"));
+  }
+
+  const storedJson = async (id: string): Promise<string> => new TextDecoder().decode((await useAppStore.getState().storage.load(id)).container);
+  const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 100));
+
+  it("leaves the newly opened project's metadata alone, and still saves the edit to its own project", async () => {
+    const b = await open("b.glb");
+    const bMeta = useAppStore.getState().projectMeta!;
+    const a = await open("a.glb");
+    const held = holdAutosave();
+    edit();
+    await held.started;
+    await useAppStore.getState().openProjectById(b);
+    held.release();
+    await vi.waitFor(async () => expect(await storedJson(a)).toContain("edited"));
+    await settle();
+
+    const state = useAppStore.getState();
+    expect(state.projectMeta).toMatchObject({ id: b, name: "b", createdAt: bMeta.createdAt });
+    expect(state.saveStatus).toBe("saved");
+    expect(await storedJson(b)).not.toContain("edited");
+  });
+
+  it("does not mark the newly opened project unsaved when the old project's write fails", async () => {
+    const b = await open("b.glb");
+    await open("a.glb");
+    const held = holdAutosave();
+    edit();
+    await held.started;
+    await useAppStore.getState().openProjectById(b);
+    const { storage } = useAppStore.getState();
+    storage.save = async () => {
+      throw new Error("disk full");
+    };
+    held.release();
+    await vi.waitFor(() => expect(useAppStore.getState().toasts.map((t) => t.text)).toContain("Autosave failed: disk full"));
+    expect(useAppStore.getState().saveStatus).toBe("saved");
+  });
+
+  it("keeps a project deleted when its autosave lands after the delete", async () => {
+    const a = await open("a.glb");
+    const held = holdAutosave();
+    edit();
+    await held.started;
+    await useAppStore.getState().deleteProject(a);
+    held.release();
+    await settle();
+
+    expect(await useAppStore.getState().storage.listProjects()).toEqual([]);
+    expect(useAppStore.getState().projectMeta).toBeNull();
   });
 });
