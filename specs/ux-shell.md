@@ -136,6 +136,7 @@ process.
 - [UX-138] (active) While a starter is being loaded, every starter Load control (gallery and project manager) is disabled and the chosen one reads "Loading…", so repeated clicks create one project; a failed load shows the `Couldn't load "<label>"` toast (`UX-109`) and the controls become usable again.
 - [UX-139] (active) The autosave that follows `recovery.recover` (`UX-125`) writes the recovered document, so the recovered changes are still there, with no recovery prompt, after the next reload.
 - [UX-140] (active) A pending `UX-123` checkpoint belongs to the document it was scheduled for: opening a project (another one, or the same one again) cancels it, so it never saves, or clears the journal of, the project just opened; an edit left unconsolidated that way stays in its own project's journal and `UX-125` offers it each time that project is opened until it is recovered or discarded. Reopening a project whose checkpoint is still being written waits for it, so the saved edit is shown.
+- [UX-141] (active) An edit made while a `UX-123` checkpoint is capturing its thumbnail is included in what that checkpoint saves, so clearing the journal (`SP-016`) does not discard it.
 
 ### Tour entry point
 

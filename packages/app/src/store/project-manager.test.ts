@@ -507,6 +507,22 @@ describe("a pending autosave across a project switch (UX-140)", () => {
   });
 });
 
+describe("an edit made while a checkpoint is being written (UX-141)", () => {
+  it("is in what gets saved, even when the project is switched before the next checkpoint", async () => {
+    const b = await openNew("b.glb");
+    const a = await openNew("a.glb");
+    const held = holdSave();
+    rename0("first");
+    await held.started;
+    rename0("second");
+    await useAppStore.getState().openProjectById(b);
+    held.release();
+    await sleep(100);
+
+    expect(await onDisk(a)).toEqual({ name: "a", node: "second", journal: 0 });
+  });
+});
+
 describe("a plain edit-save-reload cycle (UX-123)", () => {
   it("writes exactly the edited bytes and the same metadata, and reloads them with nothing to recover", async () => {
     const before = { ...baseSceneJson(0), nodes: [{ name: "n" }] };

@@ -1029,10 +1029,12 @@ async function runAutosave(): Promise<void> {
   autosaveWrites.set(projectId, new Promise<void>((resolve) => (written = resolve)));
   useAppStore.setState({ saveStatus: "saving" });
   try {
-    const result = save(history.document);
     // UX-124: best-effort -- a missing RenderHost/a rejected snapshot leaves
     // the project's existing thumbnail untouched rather than failing the save.
     const thumbnail = await tryCaptureThumbnail(renderHost);
+    // UX-141: serialized only now, because storage.save() clears the whole journal: an edit made
+    // during the capture has to be in these bytes or it exists nowhere once they are written.
+    const result = save(history.document);
     const meta: ProjectMeta = {
       ...projectMeta,
       name: projectName,
