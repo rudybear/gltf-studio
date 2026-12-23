@@ -1011,6 +1011,8 @@ let autosaveInFlight = false;
 const deletions = new Map<string, Promise<boolean>>();
 /** UX-140: the checkpoint being written right now, by project id, so reopening that project can wait for it. */
 const autosaveWrites = new Map<string, Promise<void>>();
+/** UX-143: renames in progress, by project id. A rename and a checkpoint each rewrite the whole record, so they take turns. */
+const renames = new Map<string, Promise<void>>();
 const autosaveScheduler = createAutosaveScheduler(() => {
   void runAutosave();
 });
@@ -1023,6 +1025,10 @@ async function runAutosave(): Promise<void> {
   if (autosaveInFlight) return;
   const { history, storage, projectId, projectMeta, projectName, panelSizes, renderHost } = useAppStore.getState();
   if (!history || !projectId || !projectMeta) return;
+  if (renames.has(projectId)) {
+    scheduleAutosave();
+    return;
+  }
 
   autosaveInFlight = true;
   let written!: () => void;
@@ -2672,23 +2678,37 @@ export const useAppStore = create<AppState>((set, get) => {
   async renameProject(id, name) {
     const trimmed = name.trim();
     if (!trimmed) return;
-    const { storage, projectId, log, pushToast } = get();
-    try {
-      const data = await storage.load(id);
-      const updatedMeta: ProjectMeta = { ...data.meta, name: trimmed, updatedAt: new Date().toISOString() };
-      // UX-142: save() clears the journal (SP-016), but a rename consolidates none of it.
-      const journal = await storage.loadJournal(id);
-      await storage.save(id, { ...data, meta: updatedMeta });
-      if (journal.patches.length > 0) await storage.autosaveJournal(id, journal.sinceRev, journal.patches);
-      set((state) => ({
-        projects: state.projects.map((p) => (p.id === id ? updatedMeta : p)),
-        ...(id === projectId ? { projectName: trimmed, projectMeta: updatedMeta } : {})
-      }));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      log("error", `Rename failed: ${message}`);
-      pushToast(`Rename failed: ${message}`);
-    }
+    const { storage, log, pushToast } = get();
+    const previous = renames.get(id);
+    const rename = (async (): Promise<void> => {
+      try {
+        // UX-143: after any earlier rename and any checkpoint already being written, so that neither
+        // overwrites this name and this does not write an older document over that checkpoint.
+        await previous;
+        await autosaveWrites.get(id);
+        const data = await storage.load(id);
+        const updatedMeta: ProjectMeta = { ...data.meta, name: trimmed, updatedAt: new Date().toISOString() };
+        // UX-142: save() clears the journal (SP-016), but a rename consolidates none of it.
+        const journal = await storage.loadJournal(id);
+        await storage.save(id, { ...data, meta: updatedMeta });
+        if (journal.patches.length > 0) await storage.autosaveJournal(id, journal.sinceRev, journal.patches);
+        set((state) => ({
+          projects: state.projects.map((p) => (p.id === id ? updatedMeta : p)),
+          ...(id === state.projectId ? { projectName: trimmed, projectMeta: updatedMeta } : {}),
+          // Recover and Discard both write the offer's meta back.
+          ...(state.recoveryOffer?.projectId === id
+            ? { recoveryOffer: { ...state.recoveryOffer, projectName: trimmed, meta: updatedMeta } }
+            : {})
+        }));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        log("error", `Rename failed: ${message}`);
+        pushToast(`Rename failed: ${message}`);
+      }
+    })();
+    renames.set(id, rename);
+    await rename;
+    if (renames.get(id) === rename) renames.delete(id);
   },
 
   async duplicateProject(id) {

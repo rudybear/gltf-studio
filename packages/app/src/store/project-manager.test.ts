@@ -539,6 +539,65 @@ describe("renaming a project with unconsolidated edits (UX-142)", () => {
   });
 });
 
+describe("renaming while a checkpoint is written (UX-143)", () => {
+  it("keeps the new name and the edit when the rename lands during a save, also after switching away", async () => {
+    const b = await openNew("b.glb");
+    const a = await openNew("a.glb");
+    const held = holdSave();
+    rename0("edited");
+    await held.started;
+    const renaming = useAppStore.getState().renameProject(a, "renamed");
+    await sleep(100);
+    held.release();
+    await renaming;
+    await useAppStore.getState().openProjectById(b);
+    await sleep(PAST_DEBOUNCE_MS);
+
+    expect(await onDisk(a)).toEqual({ name: "renamed", node: "edited", journal: 0 });
+  });
+
+  it("does not let a slow rename write an older document over a later save", async () => {
+    const b = await openNew("b.glb");
+    const a = await openNew("a.glb");
+    rename0("edited");
+    const { storage } = useAppStore.getState();
+    const load = storage.load.bind(storage);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    storage.load = async (id) => {
+      const data = await load(id);
+      storage.load = load;
+      await gate;
+      return data;
+    };
+    const renaming = useAppStore.getState().renameProject(a, "renamed");
+    await sleep(PAST_DEBOUNCE_MS); // the checkpoint comes due while the rename holds the old record
+    release();
+    await renaming;
+    await useAppStore.getState().openProjectById(b);
+
+    // The edit is either saved or still journaled, never neither.
+    await useAppStore.getState().openProjectById(a);
+    useAppStore.getState().applyRecovery();
+    expect((useAppStore.getState().document!.json as { nodes: Array<{ name: string }> }).nodes[0]!.name).toBe("edited");
+    expect(useAppStore.getState().projectName).toBe("renamed");
+  }, 10000);
+
+  it("keeps the new name when recovery is applied after the rename", async () => {
+    const b = await openNew("b.glb");
+    const a = await openNew("a.glb");
+    await useAppStore.getState().openProjectById(b);
+    await useAppStore.getState().storage.autosaveJournal(a, 0, [{ op: "replace", path: "/nodes/0/name", value: "crashed" }]);
+    await useAppStore.getState().openProjectById(a);
+    await useAppStore.getState().renameProject(a, "renamed");
+    useAppStore.getState().applyRecovery();
+    await sleep(PAST_DEBOUNCE_MS);
+
+    expect(useAppStore.getState().projectName).toBe("renamed");
+    expect((await onDisk(a)).name).toBe("renamed");
+  });
+});
+
 describe("a plain edit-save-reload cycle (UX-123)", () => {
   it("writes exactly the edited bytes and the same metadata, and reloads them with nothing to recover", async () => {
     const before = { ...baseSceneJson(0), nodes: [{ name: "n" }] };
