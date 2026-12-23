@@ -35,6 +35,11 @@ This replaces the DECISION note in `specs/render-host.md` that chose `WebGLRende
   stored and PBR materials in the same scene are untouched.
 - **Splats three rejects** (unknown kernel, splats mixed with triangles in one mesh) are drawn as points
   with the specification's fallback colour, and reported to the user.
+- **Points are instanced quads.** three draws point primitives one device pixel wide on both backends
+  (WebGPU has no point size, and the WebGL 2 shaders set `gl_PointSize = 1.0`), a quarter of the area
+  `WebGLRenderer` gave them at a pixel ratio of 2. `sized-points.ts` draws them with three's
+  `PointsNodeMaterial` on instanced quads, which is how three sizes points. The loaded `THREE.Points`
+  stays in the scene for picking and bounds. Points with morph targets keep the point primitive.
 - **A lost device or context** is replaced by a WebGL 2 renderer on a new canvas.
 
 ## Consequences
@@ -43,6 +48,5 @@ This replaces the DECISION note in `specs/render-host.md` that chose `WebGLRende
 - CI has no WebGPU, so its suites test the WebGL 2 backend. `GLTF_STUDIO_WEBGPU=1 pnpm --filter
   @gltf-studio/engine-three run test:browser` runs the same suite on local WebGPU hardware.
 - A scene with both a visible transmissive material and transparency or sRGB splats blends in linear light.
-- WebGPU has no point size: points are one device pixel wide.
 - `gaussian-splats.ts` resets two private fields of three's splat object after a device loss; check
   them when upgrading three.

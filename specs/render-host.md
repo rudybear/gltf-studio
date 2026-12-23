@@ -96,6 +96,7 @@ this file now owns the entire `RH` numbering space going forward.
 - [RH-043] (active) `KHR_gaussian_splatting` primitives are drawn as Gaussian splats on both backends, are pickable, and may be shared by several nodes; a `srgb_rec709_display` colour reaches the screen as stored and a `lin_rec709_display` colour is encoded for the display, without changing other materials in the scene.
 - [RH-044] (active) A splat primitive that cannot be drawn as splats is drawn as points coloured by `COLOR_0`, or by the degree-0 harmonic and opacity when `COLOR_0` is absent, and `getSplatReport()` lists its mesh and the reason; the document still loads.
 - [RH-045] (active) When the WebGPU device or WebGL context is lost, the host replaces the canvas and renderer with a WebGL 2 one and draws the same scene from the same camera.
+- [RH-046] (active) A glTF POINTS primitive (`COLOR_0`, vertex alpha and the RH-044 stand-in included) is drawn one CSS pixel wide on both backends whatever the device pixel ratio (which the host caps at 2), and is picked, outlined, moved and hidden as the node it belongs to; a points primitive with morph targets is the exception and is one device pixel wide.
 
 ## Implementation notes
 

@@ -45,6 +45,7 @@ import { coercePointerValue } from "./pointer-value.js";
 import { startRenderer, type StartedRenderer } from "./renderer-backend.js";
 import type { RendererPreference, RendererStatus, SplatReport } from "./renderer-types.js";
 import { toGlbArrayBuffer } from "./scene-input.js";
+import { drawPointsAtSize } from "./sized-points.js";
 
 /**
  * Studio-rig AUTO policy (specs/ux-viewport.md's studio-lighting section):
@@ -782,6 +783,7 @@ export class ThreeRenderHost implements RenderHost {
     // re-calls `setEditorHelpers` once the new tables exist.
     this.disposeEditorHelpers();
 
+    drawPointsAtSize(gltf.scene); // RH-046.
     this.modelRoot = gltf.scene;
     this.scene.add(this.modelRoot);
     this.splatReport = splatReport;
