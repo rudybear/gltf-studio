@@ -2676,7 +2676,10 @@ export const useAppStore = create<AppState>((set, get) => {
     try {
       const data = await storage.load(id);
       const updatedMeta: ProjectMeta = { ...data.meta, name: trimmed, updatedAt: new Date().toISOString() };
+      // UX-142: save() clears the journal (SP-016), but a rename consolidates none of it.
+      const journal = await storage.loadJournal(id);
       await storage.save(id, { ...data, meta: updatedMeta });
+      if (journal.patches.length > 0) await storage.autosaveJournal(id, journal.sinceRev, journal.patches);
       set((state) => ({
         projects: state.projects.map((p) => (p.id === id ? updatedMeta : p)),
         ...(id === projectId ? { projectName: trimmed, projectMeta: updatedMeta } : {})

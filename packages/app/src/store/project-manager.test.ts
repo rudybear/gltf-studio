@@ -523,6 +523,22 @@ describe("an edit made while a checkpoint is being written (UX-141)", () => {
   });
 });
 
+describe("renaming a project with unconsolidated edits (UX-142)", () => {
+  it("keeps them recoverable", async () => {
+    const b = await openNew("b.glb");
+    const a = await openNew("a.glb");
+    rename0("edited");
+    await useAppStore.getState().openProjectById(b);
+    await useAppStore.getState().renameProject(a, "renamed");
+
+    expect(await onDisk(a)).toEqual({ name: "renamed", node: "n", journal: 1 });
+    await useAppStore.getState().openProjectById(a);
+    useAppStore.getState().applyRecovery();
+    await sleep(PAST_DEBOUNCE_MS);
+    expect(await onDisk(a)).toEqual({ name: "renamed", node: "edited", journal: 0 });
+  });
+});
+
 describe("a plain edit-save-reload cycle (UX-123)", () => {
   it("writes exactly the edited bytes and the same metadata, and reloads them with nothing to recover", async () => {
     const before = { ...baseSceneJson(0), nodes: [{ name: "n" }] };
