@@ -304,6 +304,16 @@ export interface ThreeRenderHostOptions {
 
 const emptySplatReport = (): SplatReport => ({ splats: 0, shownAsPoints: [] });
 
+/**
+ * RH-047: the viewport background is the renderer's clear colour, not
+ * `scene.background`, which `DirectRenderPipeline` draws as a full-screen
+ * shaded sphere every frame. Without a GPU that cost more CPU than the rest of
+ * the frame. A clear is written to the framebuffer as is, so each of
+ * `renderFrame`'s two paths needs its own encoding.
+ */
+const BACKGROUND_LINEAR = new THREE.Color(0x11141a);
+const BACKGROUND_DISPLAY = BACKGROUND_LINEAR.clone().convertLinearToSRGB();
+
 /** RH-045: a driver that keeps failing must not be restarted for ever. */
 const MAX_RENDERER_RECOVERIES = 3;
 
@@ -443,8 +453,10 @@ export class ThreeRenderHost implements RenderHost {
       return;
     }
     if (this.needsLinearBlending()) {
+      this.renderer.setClearColor(BACKGROUND_LINEAR, 1);
       this.renderer.render(this.scene, this.camera);
     } else {
+      this.renderer.setClearColor(BACKGROUND_DISPLAY, 1);
       this.pipeline.render(this.scene, this.camera);
     }
   }
@@ -481,7 +493,6 @@ export class ThreeRenderHost implements RenderHost {
     this.rendererReady = this.bringUpRenderer(canvas, this.options.renderer ?? "auto");
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x11141a);
     this.scene = scene;
 
     // Neutral studio rig: hemisphere (sky/ground fill) + directional (key

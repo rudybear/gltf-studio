@@ -245,6 +245,26 @@ describe("output colour", () => {
     expectColor(pixel(await readFrame(host), 0.5, 0.45), [128, 0, 128]);
   });
 
+  it("the background is a clear of the same colour on both blending paths, never drawn as geometry (RH-047)", async () => {
+    const host = mountHost();
+    // In one task: three also resets the counters on its own schedule.
+    const trianglesPerFrame = () => {
+      const internals = host as unknown as { renderFrame(): void; renderer: { info: { reset(): void; render: { triangles: number } } } };
+      internals.renderer.info.reset();
+      internals.renderFrame();
+      return internals.renderer.info.render.triangles;
+    };
+    const background = [0x11, 0x14, 0x1a];
+    const corner = async () => pixel(await readFrame(host), 0.02, 0.02);
+    const glass = { extensions: { KHR_materials_transmission: { transmissionFactor: 0 } } };
+    await host.loadScene(await quadDocument(glass, { extensionsUsed: ["KHR_materials_unlit", "KHR_materials_transmission"] }));
+    host.setCameraPose({ ...FRONT, position: [0, 0, 6] });
+    expectColor(await corner(), background, 0);
+    expect(trianglesPerFrame()).toBe(4); // the document's two quads.
+    host.applyPointer("/materials/0/extensions/KHR_materials_transmission/transmissionFactor", 1);
+    expectColor(await corner(), background, 1);
+  });
+
   it("switching transmission on live shows what is behind the surface (RH-042)", async () => {
     const host = mountHost();
     await host.loadScene(

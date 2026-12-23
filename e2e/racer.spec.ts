@@ -44,7 +44,7 @@ const SCENE_NODE = { PAD_LEFT: 17, PYLON: 3, CAR: 15 } as const;
 type Point = { x: number; y: number };
 
 /**
- * Finds a pixel matching `ThreeRenderHost`'s `scene.background` clear color
+ * Finds a pixel matching `ThreeRenderHost`'s clear color
  * (`0x11141a`, `packages/engine-three/src/render-host.ts`) in the mounted
  * canvas's current screenshot — genuinely empty space with no geometry at
  * all under it. Needed instead of `e2e/viewport-real-click.spec.ts`'s own
