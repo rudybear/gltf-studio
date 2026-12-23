@@ -125,11 +125,27 @@ export class IndexedDBStorage implements StorageProvider {
 
   async autosaveJournal(id: string, sinceRev: number, patches: JsonPatchOp[]): Promise<void> {
     const db = await this.#openDb();
-    const existing = await this.#get<StoredJournalRecord>(db, JOURNALS_STORE, id);
-    const record: StoredJournalRecord = existing
-      ? { id, sinceRev: existing.sinceRev, patches: [...existing.patches, ...patches] }
-      : { id, sinceRev, patches: [...patches] };
-    await this.#put(db, JOURNALS_STORE, record);
+    // Read and write in ONE transaction: in two, appends made together each read the same record
+    // and the last write dropped the others' patches.
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(JOURNALS_STORE, "readwrite");
+      const store = tx.objectStore(JOURNALS_STORE);
+      let writeError: unknown;
+      const read = store.get(id);
+      read.onsuccess = () => {
+        const existing = read.result as StoredJournalRecord | undefined;
+        store.put(
+          existing
+            ? { id, sinceRev: existing.sinceRev, patches: [...existing.patches, ...patches] }
+            : { id, sinceRev, patches: [...patches] }
+        );
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = (event) => {
+        writeError = (event.target as IDBRequest | null)?.error ?? tx.error;
+      };
+      tx.onabort = () => reject(mapWriteError(writeError ?? tx.error));
+    });
   }
 
   async loadJournal(id: string): Promise<{ sinceRev: number; patches: JsonPatchOp[] }> {

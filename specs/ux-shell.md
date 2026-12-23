@@ -139,6 +139,7 @@ process.
 - [UX-141] (active) An edit made while a `UX-123` checkpoint is capturing its thumbnail is included in what that checkpoint saves, so clearing the journal (`SP-016`) does not discard it.
 - [UX-142] (active) Renaming a project (`UX-122`) keeps its journal: edits not yet consolidated by a checkpoint are still offered by `UX-125` afterwards.
 - [UX-143] (active) A rename (`UX-122`) is not undone by a `UX-123` checkpoint, nor the reverse: the two take turns writing a project, so the stored project ends with both the new name and the latest saved document; a pending recovery prompt for the renamed project (`UX-125`) takes the new name too.
+- [UX-144] (active) The journal holds every edit not yet in a saved document: edits made together are all appended, in order, and an edit made while a `UX-123` checkpoint is being written is journaled after that write has cleared the journal, not before.
 
 ### Tour entry point
 

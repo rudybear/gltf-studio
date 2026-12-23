@@ -1013,6 +1013,29 @@ const deletions = new Map<string, Promise<boolean>>();
 const autosaveWrites = new Map<string, Promise<void>>();
 /** UX-143: renames in progress, by project id. A rename and a checkpoint each rewrite the whole record, so they take turns. */
 const renames = new Map<string, Promise<void>>();
+/** UX-144: per project, the whole-record write (checkpoint, rename, discard) that is running or queued last. */
+const recordWrites = new Map<string, Promise<void>>();
+function writeRecord<T>(id: string, write: () => Promise<T>): Promise<T> {
+  const previous = recordWrites.get(id);
+  const done = previous ? previous.then(write) : write();
+  const release = (): void => {
+    if (recordWrites.get(id) === settled) recordWrites.delete(id);
+  };
+  const settled: Promise<void> = done.then(release, release);
+  recordWrites.set(id, settled);
+  return done;
+}
+/** SP-004: journals an edit -- at once, unless a record write is running: its save() would clear the entry. */
+function appendToJournal(storage: StorageProvider, id: string, sinceRev: number, patches: JsonPatchOp[]): void {
+  const append = (): void => {
+    storage.autosaveJournal(id, sinceRev, patches).catch((error: unknown) => {
+      useAppStore.getState().log("error", `Autosave failed: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  };
+  const writing = recordWrites.get(id);
+  if (writing) void writing.then(append);
+  else append();
+}
 const autosaveScheduler = createAutosaveScheduler(() => {
   void runAutosave();
 });
@@ -1047,7 +1070,9 @@ async function runAutosave(): Promise<void> {
       updatedAt: new Date().toISOString(),
       ...(thumbnail ? { thumbnail } : {})
     };
-    await storage.save(projectId, { meta, container: result.report.bytes as Uint8Array, sidecar: { panelSizes } });
+    // UX-144: nothing is awaited between serializing and starting this, so an edit is either in these
+    // bytes or journaled after the save has cleared the journal.
+    await writeRecord(projectId, () => storage.save(projectId, { meta, container: result.report.bytes as Uint8Array, sidecar: { panelSizes } }));
 
     // UX-137: the project may have been deleted, or another one opened, during the awaits above.
     // A deleted one was just written back, so delete it again; either way, state that now describes
@@ -1504,9 +1529,7 @@ export const useAppStore = create<AppState>((set, get) => {
     // SP-004/SP-014: autosave journal wiring — every applied command's
     // forward patches are appended to the project's journal so a crash
     // mid-session can replay back to the same state (SP-015).
-    storage.autosaveJournal(projectId, journalSinceRev, command.patches).catch((error: unknown) => {
-      log("error", `Autosave failed: ${error instanceof Error ? error.message : String(error)}`);
-    });
+    appendToJournal(storage, projectId, journalSinceRev, command.patches);
     // UX-123: also schedules the debounced full-checkpoint save (a separate
     // concern from the immediate journal append above — this one eventually
     // consolidates the container/sidecar and clears the journal, SP-016).
@@ -1514,7 +1537,7 @@ export const useAppStore = create<AppState>((set, get) => {
   },
 
   undo() {
-    const { history, storage, projectId, journalSinceRev, playState, pushToast, log } = get();
+    const { history, storage, projectId, journalSinceRev, playState, pushToast } = get();
     if (!history || !history.canUndo()) return;
     if (playState !== "stopped") {
       pushToast("Document locked while playing — Stop to edit.");
@@ -1540,16 +1563,12 @@ export const useAppStore = create<AppState>((set, get) => {
     // diff. Without this, a crash strictly between an undo and the next
     // debounced checkpoint (below) recovered to the PRE-undo state, since
     // `loadJournal` replay (SP-015) only ever saw forward commands.
-    if (projectId) {
-      storage.autosaveJournal(projectId, journalSinceRev, patches).catch((error: unknown) => {
-        log("error", `Autosave failed: ${error instanceof Error ? error.message : String(error)}`);
-      });
-    }
+    if (projectId) appendToJournal(storage, projectId, journalSinceRev, patches);
     scheduleAutosave();
   },
 
   redo() {
-    const { history, storage, projectId, journalSinceRev, playState, pushToast, log } = get();
+    const { history, storage, projectId, journalSinceRev, playState, pushToast } = get();
     if (!history || !history.canRedo()) return;
     if (playState !== "stopped") {
       pushToast("Document locked while playing — Stop to edit.");
@@ -1568,11 +1587,7 @@ export const useAppStore = create<AppState>((set, get) => {
     set({ document: history.document, projectDirty: true, saveStatus: "unsaved", canUndo: history.canUndo(), canRedo: history.canRedo() });
     syncAgentProviderDocument(history.document);
     // Task #36: same journal-gap fix as undo() above, redo side.
-    if (projectId) {
-      storage.autosaveJournal(projectId, journalSinceRev, patches).catch((error: unknown) => {
-        log("error", `Autosave failed: ${error instanceof Error ? error.message : String(error)}`);
-      });
-    }
+    if (projectId) appendToJournal(storage, projectId, journalSinceRev, patches);
     scheduleAutosave(); // see undo()'s own note on the journal-gap fix
   },
 
@@ -2331,7 +2346,7 @@ export const useAppStore = create<AppState>((set, get) => {
   },
 
   acceptCopilotProposal(entryId) {
-    const { history, storage, projectId, journalSinceRev, playState, pushToast, log, copilotThread } = get();
+    const { history, storage, projectId, journalSinceRev, playState, pushToast, copilotThread } = get();
     if (!history || !projectId) return;
     const entry = copilotThread.find((e) => e.id === entryId);
     if (!entry || entry.kind !== "proposal" || entry.state !== "pending") return;
@@ -2398,9 +2413,7 @@ export const useAppStore = create<AppState>((set, get) => {
     // proposal's journal entry is byte-for-byte indistinguishable from a
     // manual multi-command edit's.
     const flattenedPatches = relabeled.flatMap((command) => command.patches);
-    storage.autosaveJournal(projectId, journalSinceRev, flattenedPatches).catch((error: unknown) => {
-      log("error", `Autosave failed: ${error instanceof Error ? error.message : String(error)}`);
-    });
+    appendToJournal(storage, projectId, journalSinceRev, flattenedPatches);
     scheduleAutosave(); // UX-123, same debounced full-checkpoint dispatchCommand schedules
     pushToast(`Applied: ${proposal.summary}`);
   },
@@ -2638,6 +2651,7 @@ export const useAppStore = create<AppState>((set, get) => {
       let checkout: ProjectCheckout;
       do {
         await autosaveWrites.get(id);
+        await recordWrites.get(id);
         checkout = await checkoutProject(storage, id);
       } while (autosaveWrites.has(id));
       const { data, pendingPatches } = checkout;
@@ -2686,12 +2700,15 @@ export const useAppStore = create<AppState>((set, get) => {
         // overwrites this name and this does not write an older document over that checkpoint.
         await previous;
         await autosaveWrites.get(id);
-        const data = await storage.load(id);
-        const updatedMeta: ProjectMeta = { ...data.meta, name: trimmed, updatedAt: new Date().toISOString() };
-        // UX-142: save() clears the journal (SP-016), but a rename consolidates none of it.
-        const journal = await storage.loadJournal(id);
-        await storage.save(id, { ...data, meta: updatedMeta });
-        if (journal.patches.length > 0) await storage.autosaveJournal(id, journal.sinceRev, journal.patches);
+        const updatedMeta = await writeRecord(id, async () => {
+          const data = await storage.load(id);
+          const meta: ProjectMeta = { ...data.meta, name: trimmed, updatedAt: new Date().toISOString() };
+          // UX-142: save() clears the journal (SP-016), but a rename consolidates none of it.
+          const journal = await storage.loadJournal(id);
+          await storage.save(id, { ...data, meta });
+          if (journal.patches.length > 0) await storage.autosaveJournal(id, journal.sinceRev, journal.patches);
+          return meta;
+        });
         set((state) => ({
           projects: state.projects.map((p) => (p.id === id ? updatedMeta : p)),
           ...(id === state.projectId ? { projectName: trimmed, projectMeta: updatedMeta } : {}),
@@ -2783,11 +2800,13 @@ export const useAppStore = create<AppState>((set, get) => {
       // already-installed last-saved data as-is is enough to drop the stale
       // patches (without this, reopening the same project again would
       // re-offer the same recovery prompt for patches already declined).
-      await storage.save(recoveryOffer.projectId, {
-        meta: recoveryOffer.meta,
-        container: recoveryOffer.container,
-        sidecar: recoveryOffer.sidecar
-      });
+      await writeRecord(recoveryOffer.projectId, () =>
+        storage.save(recoveryOffer.projectId, {
+          meta: recoveryOffer.meta,
+          container: recoveryOffer.container,
+          sidecar: recoveryOffer.sidecar
+        })
+      );
     } catch (error) {
       log("error", `Failed to clear recovered journal: ${error instanceof Error ? error.message : String(error)}`);
     } finally {

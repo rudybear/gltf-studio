@@ -598,6 +598,43 @@ describe("renaming while a checkpoint is written (UX-143)", () => {
   });
 });
 
+describe("the journal under concurrent writes (UX-144)", () => {
+  it("keeps every edit when several are made in the same tick", async () => {
+    const a = await openNew("a.glb");
+    rename0("one");
+    rename0("two");
+    rename0("three");
+    await sleep(100);
+
+    const { patches } = await useAppStore.getState().storage.loadJournal(a);
+    expect(patches.map((p) => (p as { value: string }).value)).toEqual(["one", "two", "three"]);
+  });
+
+  it("keeps an edit made while the checkpoint is being written", async () => {
+    const a = await openNew("a.glb");
+    const { storage } = useAppStore.getState();
+    const save = storage.save.bind(storage);
+    let release!: () => void;
+    let markWriting!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const writing = new Promise<void>((r) => (markWriting = r));
+    storage.save = async (id, data) => {
+      storage.save = save;
+      markWriting();
+      await gate;
+      await save(id, data);
+    };
+    rename0("first");
+    await writing;
+    rename0("during the write");
+    await sleep(100);
+    release();
+    await sleep(100);
+
+    expect(await onDisk(a)).toEqual({ name: "a", node: "first", journal: 1 });
+  });
+});
+
 describe("a plain edit-save-reload cycle (UX-123)", () => {
   it("writes exactly the edited bytes and the same metadata, and reloads them with nothing to recover", async () => {
     const before = { ...baseSceneJson(0), nodes: [{ name: "n" }] };
