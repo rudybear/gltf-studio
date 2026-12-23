@@ -658,6 +658,34 @@ input.field {
 .vp-toolbar-right {
   right: 10px;
 }
+/* UX-316/UX-317 */
+.vp-renderer-chip {
+  align-self: center;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-1);
+  color: var(--text-0);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: default;
+}
+.vp-renderer-chip.warn {
+  border-color: var(--warn);
+}
+.vp-renderer-unavailable {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(420px, 80%);
+  height: fit-content;
+  padding: 12px 16px;
+  border: 1px solid var(--warn);
+  border-radius: 6px;
+  background: var(--bg-1);
+  color: var(--text-0);
+  z-index: 10;
+}
 .vp-selection-label {
   position: absolute;
   bottom: 10px;

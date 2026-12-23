@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createThreeRenderHost, type ThreeRenderHost } from "@gltf-studio/engine-three";
+import { createThreeRenderHost, type RendererPreference, type RendererStatus, type SplatReport, type ThreeRenderHost } from "@gltf-studio/engine-three";
 import type { CameraPose, GizmoMode, PickResult } from "@gltf-studio/engine-api";
 import { SceneEdit, type TransformFields } from "@gltf-studio/editor-core";
 import { useAppStore, getActivePlayController } from "../../store/app-store";
@@ -61,6 +61,13 @@ declare global {
   interface Window {
     __gltfStudioTest?: GltfStudioTestHook;
   }
+}
+
+const BACKEND_LABEL = { webgpu: "WebGPU", webgl: "WebGL 2" } as const;
+
+/** UX-316: `?renderer=webgl` skips WebGPU, for a machine whose WebGPU driver misbehaves. */
+function rendererPreference(): RendererPreference {
+  return new URLSearchParams(window.location.search).get("renderer") === "webgl" ? "webgl" : "auto";
 }
 
 /**
@@ -160,7 +167,7 @@ export function Viewport(): JSX.Element {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const hostRef = useRef<ThreeRenderHost | null>(null);
   if (!hostRef.current) {
-    hostRef.current = createThreeRenderHost();
+    hostRef.current = createThreeRenderHost({ renderer: rendererPreference() });
   }
 
   const gizmoModeRef = useRef<GizmoMode>(gizmoMode);
@@ -195,6 +202,38 @@ export function Viewport(): JSX.Element {
     if (!sceneReady) return;
     setStudioLightingEnabledState(hostRef.current?.getStudioLightingEnabled() ?? true);
   }, [sceneReady, reloadSeq]);
+
+  // UX-316: which GPU API draws the viewport. A lost device is logged because the picture may have blinked.
+  const [rendererStatus, setRendererStatus] = useState<RendererStatus | null>(null);
+  useEffect(() => {
+    const host = hostRef.current!;
+    let wasReady = false;
+    const onStatus = (status: RendererStatus): void => {
+      setRendererStatus(status);
+      if (status.state === "unavailable") useAppStore.getState().log("error", `Viewport: ${status.reason}`);
+      else if (status.state === "ready" && wasReady) useAppStore.getState().log("warn", `Viewport: now drawing with ${BACKEND_LABEL[status.backend!]} (${status.reason})`);
+      if (status.state === "ready") wasReady = true;
+    };
+    onStatus(host.getRendererStatus());
+    return host.onRendererStatusChange(onStatus);
+  }, []);
+
+  // UX-317: said once per load as a toast and Console line; the chip keeps saying it.
+  const [splatReport, setSplatReport] = useState<SplatReport | null>(null);
+  useEffect(() => {
+    if (!sceneReady) {
+      setSplatReport(null);
+      return;
+    }
+    setSplatReport(hostRef.current?.getSplatReport() ?? null);
+  }, [sceneReady, reloadSeq]);
+  const splatFallback = splatReport?.shownAsPoints.map(({ meshIndex, reason }) => `mesh ${meshIndex}: ${reason}`).join("; ") ?? "";
+  useEffect(() => {
+    if (!splatFallback) return;
+    const { log, pushToast } = useAppStore.getState();
+    log("warn", `Gaussian splats shown as points: ${splatFallback}`);
+    pushToast("Some Gaussian splats can't be drawn and are shown as points. See the Console tab for the reason.");
+  }, [splatFallback]);
 
   function onToggleStudioLighting(): void {
     const next = !studioLightingEnabled;
@@ -745,6 +784,21 @@ export function Viewport(): JSX.Element {
             ))}
           </div>
           <div className="vp-toolbar-right">
+            {rendererStatus?.state === "ready" && (
+              <span
+                className={`vp-renderer-chip${splatFallback ? " warn" : ""}`}
+                data-testid="viewport.renderer-backend"
+                data-backend={rendererStatus.backend}
+                title={
+                  `Drawing with ${BACKEND_LABEL[rendererStatus.backend!]}` +
+                  (rendererStatus.reason ? `: ${rendererStatus.reason}` : "") +
+                  (splatFallback ? `\nGaussian splats shown as points: ${splatFallback}` : "")
+                }
+              >
+                {BACKEND_LABEL[rendererStatus.backend!]}
+                {splatFallback && " · splats as points"}
+              </span>
+            )}
             <button
               className={`btn icon-only${studioLightingEnabled ? " active" : ""}`}
               data-testid="viewport.studio-light-toggle"
@@ -782,6 +836,11 @@ export function Viewport(): JSX.Element {
               </button>
             )}
           </div>
+          {rendererStatus?.state === "unavailable" && (
+            <div className="vp-renderer-unavailable" data-testid="viewport.renderer-unavailable" role="alert">
+              The 3D view can't be drawn: {rendererStatus.reason}. Editing, saving and exporting still work.
+            </div>
+          )}
           {selectedName && (
             <div className="vp-selection-label" data-testid="viewport.selection-label">
               {selectedName}
