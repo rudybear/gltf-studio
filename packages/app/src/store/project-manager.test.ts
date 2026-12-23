@@ -400,6 +400,113 @@ describe("an autosave in flight across a project switch or delete (UX-137)", () 
   });
 });
 
+/** Project helpers for the autosave race suites (UX-140 on); the debounce is the real 1.5s one. */
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const PAST_DEBOUNCE_MS = 1800;
+
+async function openNew(name: string): Promise<string> {
+  await useAppStore.getState().importGlb({ name, bytes: glbBytes({ ...baseSceneJson(0), nodes: [{ name: "n" }] }) });
+  return useAppStore.getState().projectId!;
+}
+
+function rename0(to: string): void {
+  useAppStore.getState().dispatchCommand(SceneEdit.setName(useAppStore.getState().history!.document, 0, to));
+}
+
+async function onDisk(id: string): Promise<{ name: string; node: string; journal: number }> {
+  const { storage } = useAppStore.getState();
+  const data = await storage.load(id);
+  const json = parseContainer(data.container).json as { nodes: Array<{ name: string }> };
+  return { name: data.meta.name, node: json.nodes[0]!.name, journal: (await storage.loadJournal(id)).patches.length };
+}
+
+/** Holds the next autosave open inside its thumbnail capture until released. */
+function holdSave(): { started: Promise<void>; release: () => void } {
+  let release!: () => void;
+  let markStarted!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const started = new Promise<void>((r) => (markStarted = r));
+  const snapshot = async (): Promise<undefined> => {
+    markStarted();
+    await gate;
+    return undefined;
+  };
+  useAppStore.setState({ renderHost: { snapshot } as never });
+  return { started, release };
+}
+
+describe("a pending autosave across a project switch (UX-140)", () => {
+  it("keeps the edit recoverable after switching away and back within the debounce", async () => {
+    const b = await openNew("b.glb");
+    const a = await openNew("a.glb");
+    rename0("edited");
+    await useAppStore.getState().openProjectById(b);
+    await useAppStore.getState().openProjectById(a);
+    await sleep(PAST_DEBOUNCE_MS);
+
+    expect(await onDisk(a)).toMatchObject({ journal: 1 });
+    await useAppStore.getState().openProjectById(a); // what a reload does
+    expect(useAppStore.getState().recoveryOffer?.patches).toHaveLength(1);
+    useAppStore.getState().applyRecovery();
+    await sleep(PAST_DEBOUNCE_MS);
+    expect(await onDisk(a)).toMatchObject({ node: "edited", journal: 0 });
+  }, 10000);
+
+  it("leaves the journal of the project switched to alone", async () => {
+    const b = await openNew("b.glb");
+    await useAppStore.getState().storage.autosaveJournal(b, 0, [{ op: "replace", path: "/nodes/0/name", value: "crashed" }]);
+    await openNew("a.glb");
+    rename0("edited");
+    await useAppStore.getState().openProjectById(b);
+    await sleep(PAST_DEBOUNCE_MS);
+
+    expect(await onDisk(b)).toMatchObject({ node: "n", journal: 1 });
+  });
+
+  it("waits for a checkpoint still being written before reopening its project", async () => {
+    const b = await openNew("b.glb");
+    const a = await openNew("a.glb");
+    const held = holdSave();
+    rename0("edited");
+    await held.started;
+    await useAppStore.getState().openProjectById(b);
+    const back = useAppStore.getState().openProjectById(a);
+    await sleep(100);
+    held.release();
+    await back;
+
+    expect(useAppStore.getState().recoveryOffer).toBeNull();
+    expect((useAppStore.getState().document!.json as { nodes: Array<{ name: string }> }).nodes[0]!.name).toBe("edited");
+  });
+
+  it("keeps each project's edit with that project across A, B, A", async () => {
+    const b = await openNew("b.glb");
+    const a = await openNew("a.glb");
+    rename0("from-a");
+    await useAppStore.getState().openProjectById(b);
+    rename0("from-b");
+    await useAppStore.getState().openProjectById(a);
+    await sleep(PAST_DEBOUNCE_MS);
+
+    for (const [id, value] of [[a, "from-a"], [b, "from-b"]] as const) {
+      await useAppStore.getState().openProjectById(id);
+      expect(useAppStore.getState().recoveryOffer?.patches).toEqual([expect.objectContaining({ value })]);
+    }
+  }, 10000);
+
+  it("does not bring back a project deleted with an edit still pending", async () => {
+    const b = await openNew("b.glb");
+    const a = await openNew("a.glb");
+    rename0("edited");
+    await useAppStore.getState().openProjectById(b);
+    await useAppStore.getState().deleteProject(a);
+    await sleep(PAST_DEBOUNCE_MS);
+
+    expect((await useAppStore.getState().storage.listProjects()).map((p) => p.id)).toEqual([b]);
+    expect((await useAppStore.getState().storage.loadJournal(a)).patches).toEqual([]);
+  });
+});
+
 describe("a plain edit-save-reload cycle (UX-123)", () => {
   it("writes exactly the edited bytes and the same metadata, and reloads them with nothing to recover", async () => {
     const before = { ...baseSceneJson(0), nodes: [{ name: "n" }] };

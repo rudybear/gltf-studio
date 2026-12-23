@@ -71,7 +71,7 @@ import type { ExternalFileMap } from "../lib/external-files.js";
 import { resolveUrisFromDirectory, type DirectoryHandleLike } from "@gltf-studio/storage";
 import { buildEmptySceneGlb } from "../lib/empty-scene.js";
 import { createAutosaveScheduler, tryCaptureThumbnail } from "../lib/autosave.js";
-import { checkoutProject, readLastProjectId, rememberLastProjectId } from "../lib/project-lifecycle.js";
+import { checkoutProject, readLastProjectId, rememberLastProjectId, type ProjectCheckout } from "../lib/project-lifecycle.js";
 import { withSpecCorrectHandlers } from "../lib/legacy-export.js";
 import { buildShareLink, decodeShareLink, readShareHash } from "../lib/share.js";
 import { buildBreakpointEmitView, resolveBreakpointLine } from "../lib/script-breakpoints.js";
@@ -1009,6 +1009,8 @@ function sidecarPanelSizes(sidecar: unknown): Partial<PanelSizes> | undefined {
 let autosaveInFlight = false;
 /** UX-137: deletions by project id, so an autosave that was already writing when one ran can undo its own re-creation. */
 const deletions = new Map<string, Promise<boolean>>();
+/** UX-140: the checkpoint being written right now, by project id, so reopening that project can wait for it. */
+const autosaveWrites = new Map<string, Promise<void>>();
 const autosaveScheduler = createAutosaveScheduler(() => {
   void runAutosave();
 });
@@ -1023,6 +1025,8 @@ async function runAutosave(): Promise<void> {
   if (!history || !projectId || !projectMeta) return;
 
   autosaveInFlight = true;
+  let written!: () => void;
+  autosaveWrites.set(projectId, new Promise<void>((resolve) => (written = resolve)));
   useAppStore.setState({ saveStatus: "saving" });
   try {
     const result = save(history.document);
@@ -1072,6 +1076,8 @@ async function runAutosave(): Promise<void> {
     useAppStore.getState().pushToast(`Autosave failed: ${message}`);
   } finally {
     autosaveInFlight = false;
+    autosaveWrites.delete(projectId);
+    written();
     // A newer edit may have landed while this save was in flight (e.g. a
     // fast typist outrunning even the debounce) -- make sure it still gets
     // consolidated rather than silently stranded until some unrelated later
@@ -1129,6 +1135,10 @@ export const useAppStore = create<AppState>((set, get) => {
         : baseDocument;
     const history = new HistoryStack(document);
     const restoredPanelSizes = sidecarPanelSizes(options.sidecar);
+
+    // UX-140: a pending checkpoint was scheduled for the document being replaced. Left to fire, it
+    // would save the one installed here and clear its journal, unrecovered edits included.
+    autosaveScheduler.cancel();
 
     set({
       projectId: meta.id,
@@ -2616,7 +2626,13 @@ export const useAppStore = create<AppState>((set, get) => {
     const { storage, log, pushToast } = get();
     if (refuseWhilePlaying()) return;
     try {
-      const { data, pendingPatches } = await checkoutProject(storage, id);
+      // UX-140: a checkpoint of this project still being written would make what is read here stale.
+      let checkout: ProjectCheckout;
+      do {
+        await autosaveWrites.get(id);
+        checkout = await checkoutProject(storage, id);
+      } while (autosaveWrites.has(id));
+      const { data, pendingPatches } = checkout;
       await endTryInPlay();
       if (refuseWhilePlaying()) return;
       // UX-125: open at the last-SAVED state first -- never a blank/stuck UI
