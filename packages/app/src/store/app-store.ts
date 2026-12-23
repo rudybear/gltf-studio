@@ -70,7 +70,7 @@ import { sceneSourceOf } from "../lib/scene-source.js";
 import type { ExternalFileMap } from "../lib/external-files.js";
 import { resolveUrisFromDirectory, type DirectoryHandleLike } from "@gltf-studio/storage";
 import { buildEmptySceneGlb } from "../lib/empty-scene.js";
-import { createAutosaveScheduler, tryCaptureThumbnail } from "../lib/autosave.js";
+import { createAutosaveScheduler, tryCaptureThumbnail, THUMBNAIL_MIN_INTERVAL_MS } from "../lib/autosave.js";
 import { checkoutProject, readLastProjectId, rememberLastProjectId, type ProjectCheckout } from "../lib/project-lifecycle.js";
 import { withSpecCorrectHandlers } from "../lib/legacy-export.js";
 import { buildShareLink, decodeShareLink, readShareHash } from "../lib/share.js";
@@ -1036,6 +1036,9 @@ function appendToJournal(storage: StorageProvider, id: string, sinceRev: number,
   if (writing) void writing.then(append);
   else append();
 }
+/** UX-145: per open document, the `json` that storage already holds; and when each project's thumbnail was last taken. */
+const storedJson = new WeakMap<HistoryStack, unknown>();
+const thumbnailTakenAt = new Map<string, number>();
 const autosaveScheduler = createAutosaveScheduler(() => {
   void runAutosave();
 });
@@ -1045,11 +1048,19 @@ function scheduleAutosave(): void {
 }
 
 async function runAutosave(): Promise<void> {
-  if (autosaveInFlight) return;
+  if (autosaveInFlight) {
+    scheduleAutosave();
+    return;
+  }
   const { history, storage, projectId, projectMeta, projectName, panelSizes, renderHost } = useAppStore.getState();
   if (!history || !projectId || !projectMeta) return;
   if (renames.has(projectId)) {
     scheduleAutosave();
+    return;
+  }
+  // UX-145: nothing is written (and `updatedAt` stays) while storage already holds this document.
+  if (storedJson.get(history) === history.document.json) {
+    useAppStore.setState({ saveStatus: "saved" });
     return;
   }
 
@@ -1060,9 +1071,13 @@ async function runAutosave(): Promise<void> {
   try {
     // UX-124: best-effort -- a missing RenderHost/a rejected snapshot leaves
     // the project's existing thumbnail untouched rather than failing the save.
-    const thumbnail = await tryCaptureThumbnail(renderHost);
+    // UX-145: rate-limited; in between, `projectMeta` keeps the last one.
+    const thumbnailDue = Date.now() - (thumbnailTakenAt.get(projectId) ?? -Infinity) >= THUMBNAIL_MIN_INTERVAL_MS;
+    const thumbnail = thumbnailDue ? await tryCaptureThumbnail(renderHost) : undefined;
+    if (thumbnail) thumbnailTakenAt.set(projectId, Date.now());
     // UX-141: serialized only now, because storage.save() clears the whole journal: an edit made
     // during the capture has to be in these bytes or it exists nowhere once they are written.
+    const serialized = history.document.json;
     const result = save(history.document);
     const meta: ProjectMeta = {
       ...projectMeta,
@@ -1073,6 +1088,8 @@ async function runAutosave(): Promise<void> {
     // UX-144: nothing is awaited between serializing and starting this, so an edit is either in these
     // bytes or journaled after the save has cleared the journal.
     await writeRecord(projectId, () => storage.save(projectId, { meta, container: result.report.bytes as Uint8Array, sidecar: { panelSizes } }));
+
+    storedJson.set(history, serialized);
 
     // UX-137: the project may have been deleted, or another one opened, during the awaits above.
     // A deleted one was just written back, so delete it again; either way, state that now describes
@@ -1107,16 +1124,12 @@ async function runAutosave(): Promise<void> {
     if (useAppStore.getState().projectId === projectId) useAppStore.setState({ saveStatus: "unsaved" });
     useAppStore.getState().log("error", `Autosave failed: ${message}`);
     useAppStore.getState().pushToast(`Autosave failed: ${message}`);
+    autosaveScheduler.retry();
   } finally {
     autosaveInFlight = false;
     autosaveWrites.delete(projectId);
     written();
-    // A newer edit may have landed while this save was in flight (e.g. a
-    // fast typist outrunning even the debounce) -- make sure it still gets
-    // consolidated rather than silently stranded until some unrelated later
-    // edit happens to trigger another debounce window.
-    const after = useAppStore.getState();
-    if (after.projectDirty && after.saveStatus !== "saving") scheduleAutosave();
+    // No re-arm here: every edit schedules its own checkpoint (UX-145).
   }
 }
 
@@ -1168,6 +1181,8 @@ export const useAppStore = create<AppState>((set, get) => {
         : baseDocument;
     const history = new HistoryStack(document);
     const restoredPanelSizes = sidecarPanelSizes(options.sidecar);
+    // UX-145: a replayed recovery is the one install whose document storage does not hold yet.
+    if (recoveredPatches.length === 0) storedJson.set(history, document.json);
 
     // UX-140: a pending checkpoint was scheduled for the document being replaced. Left to fire, it
     // would save the one installed here and clear its journal, unrecovered edits included.

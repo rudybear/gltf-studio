@@ -55,6 +55,36 @@ describe("createAutosaveScheduler (UX-123)", () => {
   });
 });
 
+describe("createAutosaveScheduler max wait and retry (UX-145)", () => {
+  it("runs within maxWaitMs while schedule() keeps being called", () => {
+    vi.useFakeTimers();
+    const run = vi.fn();
+    const scheduler = createAutosaveScheduler(run, 1000, 3000);
+    for (let t = 0; t < 7000; t += 500) {
+      scheduler.schedule();
+      vi.advanceTimersByTime(500);
+    }
+    expect(run).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it("retry() waits maxWaitMs and does not postpone a pending run", () => {
+    vi.useFakeTimers();
+    const run = vi.fn();
+    const scheduler = createAutosaveScheduler(run, 1000, 3000);
+    scheduler.retry();
+    vi.advanceTimersByTime(2999);
+    expect(run).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(run).toHaveBeenCalledTimes(1);
+    scheduler.schedule();
+    scheduler.retry();
+    vi.advanceTimersByTime(1000);
+    expect(run).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+});
+
 function fakeRenderHost(overrides: Partial<RenderHost> = {}): RenderHost {
   return {
     mount: vi.fn(),

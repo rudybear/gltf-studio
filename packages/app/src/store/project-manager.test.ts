@@ -12,7 +12,7 @@
 // `indexedDB`); every test below replaces `storage` with a real,
 // fake-indexeddb-backed instance before doing anything else, via
 // `vi.importActual` to reach the unmocked class.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { indexedDB as fakeIndexedDB } from "fake-indexeddb";
 import { parseContainer, writeContainer, type Container } from "@gltfi/gltf";
 import type { StorageProvider } from "@gltf-studio/engine-api";
@@ -28,6 +28,7 @@ vi.mock("@gltf-studio/storage", async (importOriginal) => {
 });
 
 const { useAppStore } = await import("./app-store.js");
+const { AUTOSAVE_MAX_WAIT_MS, THUMBNAIL_MIN_INTERVAL_MS } = await import("../lib/autosave.js");
 const { SceneEdit, applyCommand, createDocument, save } = await import("@gltf-studio/editor-core");
 const { IndexedDBStorage: RealIndexedDBStorage } = await vi.importActual<typeof import("@gltf-studio/storage")>("@gltf-studio/storage");
 
@@ -632,6 +633,122 @@ describe("the journal under concurrent writes (UX-144)", () => {
     await sleep(100);
 
     expect(await onDisk(a)).toEqual({ name: "a", node: "first", journal: 1 });
+  });
+});
+
+describe("autosave cadence (UX-145)", () => {
+  // Only the app's timers and clock are faked; fake-indexeddb keeps its real setImmediate.
+  const flush = async (): Promise<void> => {
+    for (let i = 0; i < 40; i++) await new Promise((r) => setImmediate(r));
+  };
+  const advance = async (ms: number): Promise<void> => {
+    for (let t = 0; t < ms; t += 100) {
+      await vi.advanceTimersByTimeAsync(100);
+      await flush();
+    }
+  };
+
+  let saves: number[];
+  let captures: number;
+
+  async function start(): Promise<string> {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const id = await openNew("a.glb");
+    const { storage } = useAppStore.getState();
+    const save = storage.save.bind(storage);
+    saves = [];
+    captures = 0;
+    storage.save = async (projectId, data) => {
+      saves.push(Date.now());
+      await save(projectId, data);
+    };
+    const snapshot = async (): Promise<Blob> => new Blob([`shot-${++captures}`]);
+    useAppStore.setState({ renderHost: { snapshot } as never });
+    return id;
+  }
+  afterEach(() => {
+    useAppStore.setState({ history: null });
+    vi.useRealTimers();
+  });
+
+  const stored = async (id: string) => (await useAppStore.getState().storage.load(id)).meta;
+
+  it("writes once after one edit and then nothing while nothing changes", async () => {
+    const a = await start();
+    rename0("edited");
+    await advance(2000);
+    const first = await stored(a);
+    await advance(60_000);
+
+    expect(saves).toHaveLength(1);
+    expect(captures).toBe(1);
+    expect((await stored(a)).updatedAt).toBe(first.updatedAt);
+    expect(useAppStore.getState().saveStatus).toBe("saved");
+  });
+
+  it("saves at least every 10s through 30s of continuous editing, and no more often", async () => {
+    const a = await start();
+    const begun = Date.now();
+    for (let i = 0; i < 300; i++) {
+      rename0(`n${i}`);
+      await advance(100);
+    }
+    await advance(3000);
+
+    expect(saves.length).toBeGreaterThanOrEqual(3); // ~10s, ~20s and once after the last edit
+    expect(saves.length).toBeLessThanOrEqual(4);
+    const gaps = saves.map((at, i) => at - (saves[i - 1] ?? begun));
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(AUTOSAVE_MAX_WAIT_MS + 100);
+    expect(captures).toBeLessThanOrEqual(4);
+    expect(await onDisk(a)).toEqual({ name: "a", node: "n299", journal: 0 });
+  }, 20000);
+
+  it("captures a thumbnail at most every 10s and keeps the last one in between", async () => {
+    const a = await start();
+    for (const value of ["one", "two", "three"]) {
+      rename0(value);
+      await advance(2000);
+    }
+
+    expect(saves).toHaveLength(3);
+    expect(captures).toBe(1);
+    expect(await (await stored(a)).thumbnail!.text()).toBe("shot-1");
+    await advance(THUMBNAIL_MIN_INTERVAL_MS);
+    rename0("four");
+    await advance(2000);
+    expect(captures).toBe(2);
+  });
+
+  it("retries a failed save after 10s, not every 1.5s", async () => {
+    await start();
+    const { storage } = useAppStore.getState();
+    const save = storage.save;
+    let attempts = 0;
+    storage.save = async () => {
+      attempts++;
+      throw new Error("quota");
+    };
+    rename0("edited");
+    await advance(2000);
+    await advance(8000);
+    expect(attempts).toBe(1);
+    storage.save = save;
+    await advance(4000);
+    expect(saves).toHaveLength(1);
+    expect(useAppStore.getState().saveStatus).toBe("saved");
+  });
+
+  it("loses nothing on a reload before the save: the journal offers it and Recover saves it", async () => {
+    const a = await start();
+    rename0("edited");
+    await advance(500);
+    expect(saves).toHaveLength(0);
+
+    await useAppStore.getState().openProjectById(a); // what a reload does
+    expect(useAppStore.getState().recoveryOffer?.patches).toHaveLength(1);
+    useAppStore.getState().applyRecovery();
+    await advance(2000);
+    expect(await onDisk(a)).toEqual({ name: "a", node: "edited", journal: 0 });
   });
 });
 
