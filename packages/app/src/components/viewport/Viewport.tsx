@@ -300,6 +300,31 @@ export function Viewport(): JSX.Element {
     hostRef.current?.setEditorHelpers(descriptors);
   }, [document, selectedNodeIndex, showAllHelpers, sceneReady, reloadSeq]);
 
+  // UX-315: browser fullscreen of `#viewport` alone. `window.document` throughout —
+  // `document` in this component is the store's glTF document. State follows the
+  // `fullscreenchange` event, never the button click, so a browser-initiated exit
+  // (Esc) updates the button too. No resize handling needed here: RenderHost's own
+  // ResizeObserver on `#viewport-mount` already follows the element's size.
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  useEffect(() => {
+    function onFullscreenChange(): void {
+      setIsFullscreen(window.document.fullscreenElement === viewportRef.current);
+    }
+    window.document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => window.document.removeEventListener("fullscreenchange", onFullscreenChange);
+  }, []);
+
+  async function onToggleFullscreen(): Promise<void> {
+    try {
+      if (window.document.fullscreenElement === viewportRef.current) await window.document.exitFullscreen();
+      else await viewportRef.current?.requestFullscreen();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      pushToast(`Couldn't toggle fullscreen: ${message}`);
+    }
+  }
+
   // Mount/dispose lifecycle, once per component instance (RH-004..RH-010
   // make re-mount/dispose safe regardless, e.g. under React StrictMode's
   // dev-only double-invoke).
@@ -736,7 +761,7 @@ export function Viewport(): JSX.Element {
   }
 
   return (
-    <div id="viewport" data-testid="viewport.panel">
+    <div id="viewport" data-testid="viewport.panel" ref={viewportRef}>
       <div
         id="viewport-mount"
         data-testid="viewport.mount"
@@ -830,6 +855,17 @@ export function Viewport(): JSX.Element {
             <button className="btn icon-only" data-testid="viewport.camera-frame" title="Frame selected" onClick={onFrameSelected}>
               ⛶
             </button>
+            {window.document.fullscreenEnabled && (
+              <button
+                className={`btn icon-only${isFullscreen ? " active" : ""}`}
+                data-testid="viewport.fullscreen-toggle"
+                title={isFullscreen ? "Exit fullscreen viewport (Esc)" : "Fullscreen viewport"}
+                aria-pressed={isFullscreen}
+                onClick={() => void onToggleFullscreen()}
+              >
+                ⤢
+              </button>
+            )}
           </div>
           {selectedName && (
             <div className="vp-selection-label" data-testid="viewport.selection-label">

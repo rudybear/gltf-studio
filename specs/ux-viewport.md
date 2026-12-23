@@ -36,6 +36,7 @@ Prefix: `UX`. This file owns the `UX-3xx` block.
 ### Camera
 
 - [UX-308] (active) A toolbar control (`⛶`, "Frame selected") frames the current selection in the viewport.
+- [UX-315] (active) With a document loaded (not in the empty-project state), the viewport's right-side toolbar has a fullscreen toggle (`⤢`, `data-testid="viewport.fullscreen-toggle"`) that puts ONLY the `#viewport` element into browser fullscreen and back, in edit and play mode alike: its toolbars, selection label, play overlay and play-blocked panel stay visible, the render surface and camera follow the new size, picking stays correct, its `title`/`aria-pressed` follow the browser's `fullscreenchange` event (so an Esc exit is reflected), and it is not rendered when `document.fullscreenEnabled` is false.
 
 ### Studio lighting and editor helpers (full punctual-light control; generalized to audio emitters/zones by the audio viewport helpers follow-up)
 

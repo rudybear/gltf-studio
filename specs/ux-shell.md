@@ -642,3 +642,5 @@ Follow-up note (SP-016 discard race): `recovery.dialog` is dismissed only after 
 Note (2026-11-04): `@gltfi/runtime` ^0.2.2 / `@gltfi/three-adapter` ^0.1.0 now come from npm; no shell behaviour change.
 
 - Implementation note (2026-12-02, `UX-112`/`UX-126` export of legacy handlers): Export .glb/.gltf, Export as glTF 2.0 / 2.1 and the Share dialog's bytes all pass the document through `lib/legacy-export.ts`'s `withSpecCorrectHandlers` (a copy; the open document and its undo history are untouched) so a legacy `configuration.stopPropagation` on `event/onSelect|onHoverIn|onHoverOut` is exported as a real wired `event/stopPropagation` node and never as the non-spec config key (`specs/ux-graph-canvas.md` `UX-513`). Autosave is unchanged.
+
+- Implementation note (2026-12-22, viewport fullscreen, no `UX-1xx` requirement change): `components/viewport/Viewport.tsx` gained the `specs/ux-viewport.md` `UX-315` fullscreen toggle. Only `#viewport` goes fullscreen, so shell chrome outside it (top bar/play bar, side panels, bottom dock, toasts, dialogs) is not visible until the user exits.
