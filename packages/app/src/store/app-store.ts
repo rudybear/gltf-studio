@@ -2794,7 +2794,8 @@ export const useAppStore = create<AppState>((set, get) => {
     if (id === projectId && (refuseWhilePlaying() || refuseWhileRecoveryPending())) return;
     try {
       if (id === projectId) await endTryInPlay();
-      const deletion = storage.delete(id);
+      // UX-148: after a record write already running, which would otherwise put the project back.
+      const deletion = writeRecord(id, () => storage.delete(id));
       deletions.set(id, deletion.then(() => true, () => false));
       await deletion;
       set((state) => ({ projects: state.projects.filter((p) => p.id !== id) }));

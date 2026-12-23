@@ -865,6 +865,32 @@ describe("a crash during a rename (UX-147)", () => {
   });
 });
 
+describe("deleting a project while it is renamed (UX-148)", () => {
+  it("leaves it deleted", async () => {
+    const b = await openNew("b.glb");
+    const a = await openNew("a.glb");
+    await useAppStore.getState().openProjectById(b);
+    const { storage } = useAppStore.getState();
+    const load = storage.load.bind(storage);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    storage.load = async (id) => {
+      const data = await load(id);
+      storage.load = load;
+      await gate;
+      return data;
+    };
+    const renaming = useAppStore.getState().renameProject(a, "renamed");
+    await sleep(50);
+    const deleting = useAppStore.getState().deleteProject(a);
+    await sleep(50);
+    release();
+    await Promise.all([renaming, deleting]);
+
+    expect((await storage.listProjects()).map((p) => p.id)).toEqual([b]);
+  });
+});
+
 describe("a plain edit-save-reload cycle (UX-123)", () => {
   it("writes exactly the edited bytes and the same metadata, and reloads them with nothing to recover", async () => {
     const before = { ...baseSceneJson(0), nodes: [{ name: "n" }] };
