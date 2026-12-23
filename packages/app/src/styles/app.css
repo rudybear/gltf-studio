@@ -587,7 +587,9 @@ input.field {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* UX-134: scroll when the gallery is taller than the viewport; "safe" keeps the top reachable. */
+  justify-content: safe center;
+  overflow: auto;
   gap: 10px;
 }
 .viewport-empty-state-inner {
@@ -595,7 +597,8 @@ input.field {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  width: min(480px, 92vw);
+  /* Room for three cards per row, never wider than the viewport. */
+  width: min(620px, 100%);
 }
 .viewport-placeholder-note {
   color: var(--text-dim);

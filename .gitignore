@@ -32,6 +32,7 @@ packages/app/public/gltfi-runtime-lib.mjs*
 packages/app/public/playground.glb
 packages/app/public/r4-racer.glb
 packages/app/public/champagne.glb
+packages/app/public/unwrapped.glb
 
 # .github/workflows/deploy.yml's own out-of-tree assembly of the deployed
 # Pages site (landing page at the root + the built editor under app/) —

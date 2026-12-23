@@ -10,7 +10,7 @@ import { buildEmptySceneGlb } from "../../lib/empty-scene.js";
 import { PlayOverlay } from "./PlayOverlay";
 import { PlayBlockedPanel } from "./PlayBlockedPanel";
 import { ContextMenu } from "../ContextMenu";
-import { EmptyScenePreview, RacerPreview, ChampagnePreview, Gltf21Preview } from "./SampleGalleryPreviews";
+import { EmptyScenePreview, RacerPreview, ChampagnePreview, Gltf21Preview, UnwrappedPreview } from "./SampleGalleryPreviews";
 
 /**
  * RenderHost.loadScene's `{ json, binary }` input shape (engine-three's
@@ -46,7 +46,7 @@ const GIZMO_MODES: ReadonlyArray<{ mode: GizmoMode; label: string; title: string
  * no fetch involved.
  */
 interface SampleDescriptor {
-  key: "empty" | "racer" | "champagne" | "gltf21";
+  key: "empty" | "racer" | "champagne" | "gltf21" | "unwrapped";
   label: string;
   /** Static asset under `samples/` to fetch and import. Omitted for the Empty scene card, which never fetches. */
   file?: string;
@@ -78,6 +78,13 @@ const SAMPLE_GALLERY: readonly SampleDescriptor[] = [
     label: "glTF 2.1 sample",
     file: "gltf21-sample.glb",
     description: "A glTF 2.1 (GLBv3) scene: click the green sphere in Play mode to hide the pulsing cube; core visible, emissiveStrength, a bounding volume and unique IDs."
+  },
+  {
+    // UX-134: vendored, built outside this repo (samples/README.md) - a seven-scene interactive story.
+    key: "unwrapped",
+    label: "glTF 2026, unwrapped",
+    file: "unwrapped.glb",
+    description: "A holiday story of the glTF year: press Play, click the gold markers; the star on the tree goes to the next scene."
   }
 ];
 
@@ -794,6 +801,8 @@ export function Viewport(): JSX.Element {
                         <RacerPreview />
                       ) : sample.key === "gltf21" ? (
                         <Gltf21Preview />
+                      ) : sample.key === "unwrapped" ? (
+                        <UnwrappedPreview />
                       ) : (
                         <ChampagnePreview />
                       )}

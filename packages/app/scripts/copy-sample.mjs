@@ -1,5 +1,5 @@
 // Copies the repo root's committed sample assets (samples/r4-racer.glb and
-// samples/champagne.glb -- see samples/README.md for what each is and where
+// samples/champagne.glb, plus the later gallery assets in the list below -- see samples/README.md for what each is and where
 // it comes from) into this package's public/ dir so Vite serves them as
 // static assets at "/r4-racer.glb"/"/champagne.glb" -- same "generated into
 // public/, gitignored, regenerated on every predev/prebuild" pattern as
@@ -23,7 +23,7 @@ const samplesDir = resolve(here, "../../../samples");
 const outDir = resolve(here, "../public");
 mkdirSync(outDir, { recursive: true });
 
-for (const name of ["r4-racer.glb", "champagne.glb", "gltf21-sample.glb"]) {
+for (const name of ["r4-racer.glb", "champagne.glb", "gltf21-sample.glb", "unwrapped.glb"]) {
   const src = resolve(samplesDir, name);
   const dest = resolve(outDir, name);
   copyFileSync(src, dest);

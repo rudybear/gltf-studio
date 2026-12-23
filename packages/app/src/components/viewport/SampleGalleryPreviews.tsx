@@ -95,3 +95,24 @@ export function Gltf21Preview(): JSX.Element {
     </svg>
   );
 }
+
+/** UX-134: a schematic of the holiday story - a tree with its clickable star, a wrapped present and a gold marker. */
+export function UnwrappedPreview(): JSX.Element {
+  return (
+    <svg viewBox={VIEWBOX} width="96" height="64" role="img" aria-label="glTF 2026, unwrapped preview">
+      <rect x="0" y="0" width="96" height="64" rx="6" fill="var(--bg-1)" />
+      <line x1="8" y1="54" x2="88" y2="54" stroke="var(--border)" strokeWidth="1" />
+      {/* Tree */}
+      <path d="M60 12 L70 28 L65 28 L75 40 L68 40 L79 50 L41 50 L52 40 L45 40 L55 28 L50 28 Z" fill="#1f6b3a" />
+      <rect x="57" y="50" width="6" height="4" fill="#6b4a2b" />
+      {/* Star */}
+      <path d="M60 4 L62.2 9.4 L68 9.8 L63.6 13.6 L65 19.2 L60 16.2 L55 19.2 L56.4 13.6 L52 9.8 L57.8 9.4 Z" fill="#d4af37" />
+      {/* Present */}
+      <rect x="16" y="38" width="20" height="16" rx="1" fill="#c0453d" />
+      <rect x="24" y="38" width="4" height="16" fill="#f4f1e6" />
+      <path d="M26 38 Q18 28 20 37 M26 38 Q34 28 32 37" fill="none" stroke="#f4f1e6" strokeWidth="2" />
+      {/* Gold marker */}
+      <circle cx="26" cy="20" r="4" fill="#d4af37" />
+    </svg>
+  );
+}

@@ -20,7 +20,7 @@ function glbJson(name: string): { json: Record<string, unknown>; bin: Uint8Array
 }
 
 describe("starter gallery assets are spec-valid KHR_interactivity (PC-012)", () => {
-  for (const name of ["playground.glb", "r4-racer.glb", "champagne.glb", "gltf21-sample.glb"]) {
+  for (const name of ["playground.glb", "r4-racer.glb", "champagne.glb", "gltf21-sample.glb", "unwrapped.glb"]) {
     it(`${name}: validateExtension accepts it, and the interpreter loads + starts it`, () => {
       const { json, bin } = glbJson(name);
       const ext = (json.extensions as { KHR_interactivity?: unknown } | undefined)?.KHR_interactivity;
