@@ -307,8 +307,7 @@ const emptySplatReport = (): SplatReport => ({ splats: 0, shownAsPoints: [] });
 /**
  * RH-047: the viewport background is the renderer's clear colour, not
  * `scene.background`, which `DirectRenderPipeline` draws as a full-screen
- * shaded sphere every frame. Without a GPU that cost more CPU than the rest of
- * the frame. A clear is written to the framebuffer as is, so each of
+ * shaded sphere every frame, which is expensive without a GPU. A clear is written to the framebuffer as is, so each of
  * `renderFrame`'s two paths needs its own encoding.
  */
 const BACKGROUND_LINEAR = new THREE.Color(0x11141a);

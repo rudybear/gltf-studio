@@ -97,7 +97,7 @@ this file now owns the entire `RH` numbering space going forward.
 - [RH-044] (active) A splat primitive that cannot be drawn as splats is drawn as points coloured by `COLOR_0`, or by the degree-0 harmonic and opacity when `COLOR_0` is absent, and `getSplatReport()` lists its mesh and the reason; the document still loads.
 - [RH-045] (active) When the WebGPU device or WebGL context is lost, the host replaces the canvas and renderer with a WebGL 2 one and draws the same scene from the same camera.
 - [RH-046] (active) A glTF POINTS primitive (`COLOR_0`, vertex alpha and the RH-044 stand-in included) is drawn one CSS pixel wide on both backends whatever the device pixel ratio (which the host caps at 2), and is picked, outlined, moved and hidden as the node it belongs to; a points primitive with morph targets is the exception and is one device pixel wide.
-- [RH-047] (active) The viewport background is a framebuffer clear, the same colour (`#11141a`) whichever way the frame blends (RH-042); it is never drawn as geometry, because shading every background pixel each frame more than doubles the CPU cost of an idle viewport on a machine without a GPU.
+- [RH-047] (active) The viewport background is a framebuffer clear, the same colour (`#11141a`) whichever way the frame blends (RH-042); it is never drawn as geometry, because shading every background pixel each frame is a large part of the viewport's CPU cost on a machine without a GPU.
 
 ## Implementation notes
 

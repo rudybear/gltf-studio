@@ -41,8 +41,9 @@ This replaces the DECISION note in `specs/render-host.md` that chose `WebGLRende
   `PointsNodeMaterial` on instanced quads, which is how three sizes points. The loaded `THREE.Points`
   stays in the scene for picking and bounds. Points with morph targets keep the point primitive.
 - **The background is a clear colour, not `scene.background`.** `DirectRenderPipeline` draws a background
-  colour as a full-screen shaded sphere. On software WebGL that raised the GPU process from about 45 % to
-  117 % of a CPU core for an idle viewport, and starved the rest of the page on small machines.
+  colour as a full-screen shaded sphere. On software WebGL (4 CPU threads) that raised the GPU process
+  from about 43 % to 117 % of a CPU core with an empty viewport and from 96 % to 136 % with a small
+  document, and starved the rest of the page on small machines.
 - **A lost device or context** is replaced by a WebGL 2 renderer on a new canvas.
 
 ## Consequences
