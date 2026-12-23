@@ -165,3 +165,5 @@ Note (2026-12-02): vendored `@gltfi/*` re-vendored from the monorepo with the Ob
 
 Note (2026-12-04): `@gltfi/runtime` 0.3.1, `@gltfi/runtime-lib` 0.3.1 (now pinned in `packages/play/package.json`) and `@gltfi/three-adapter` 0.2.1 re-vendored from the monorepo (f7262ac): six KHR_interactivity spec fixes found by gltf-cts (input flow socket names, unsupported operations never activate `out`, `*.length` of an absent array is 0, matrix-only nodes (translation reads the matrix, rotation / scale are invalid), JSON-pointer-escaped template ids, `variable/set` evaluates every input before assigning). No PC-### / AH-### contract change.
 - Implementation note (2026-12-22, `UX-134` starter, no requirement change): `packages/play/src/sample-assets.test.ts` also validates, loads and starts `samples/unwrapped.glb` (PC-012).
+
+Note (2026-12-23): `@gltfi/runtime` and `@gltfi/runtime-lib` (now 0.3.3, pinned in `packages/play/package.json`), `@gltfi/kernel`, `@gltfi/gltf` and `@gltfi/verify` re-vendored from gltf-interactivity 019cd69; see the 2026-12-23 addendum in `docs/adr/0003-vendored-gltfi-tarballs.md`. No PC-### / AH-### contract change from the re-vendor itself.
