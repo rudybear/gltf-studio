@@ -100,7 +100,7 @@ export class IndexedDBStorage implements StorageProvider {
     return recordToProjectData(record);
   }
 
-  async save(id: string, data: ProjectData): Promise<void> {
+  async save(id: string, data: ProjectData, options?: { keepJournal?: boolean }): Promise<void> {
     const containerBuffer = toArrayBuffer(data.container);
     const sidecarSize = sizeOfJson(data.sidecar);
     if (this.#quotaLimitBytes !== undefined && containerBuffer.byteLength + sidecarSize > this.#quotaLimitBytes) {
@@ -119,8 +119,8 @@ export class IndexedDBStorage implements StorageProvider {
 
     const db = await this.#openDb();
     await this.#put(db, PROJECTS_STORE, record);
-    // SP-016: a successful save clears the project's journal.
-    await this.#delete(db, JOURNALS_STORE, id);
+    // SP-016: a successful save clears the project's journal; SP-023: unless told to keep it.
+    if (!options?.keepJournal) await this.#delete(db, JOURNALS_STORE, id);
   }
 
   async autosaveJournal(id: string, sinceRev: number, patches: JsonPatchOp[]): Promise<void> {

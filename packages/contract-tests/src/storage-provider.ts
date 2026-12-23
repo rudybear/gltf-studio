@@ -25,6 +25,7 @@ export const storageProviderContractObligations: string[] = [
   "loadJournal returns patches appended by autosaveJournal since the given rev (journal replay, SP-004)",
   "replaying load(id) + loadJournal(id).patches in order reproduces the current document state (SP-015)",
   "a successful save clears the project's journal (SP-016)",
+  "save with keepJournal leaves the journal in place (SP-023)",
   "loadJournal after a crash-simulated restart replays to the same state autosaveJournal produced (crash recovery ≡ sync protocol)",
   "capabilities reports exactly { fileHandles, remote } consistent with what the implementation actually supports (SP-013)",
   "listProjects orders projects by updatedAt descending (SP-022)",
@@ -217,6 +218,16 @@ export function describeStorageProviderContract(
       await provider.save(created.id, { meta: created, container: new Uint8Array([1]), sidecar: null });
       const journal = await provider.loadJournal(created.id);
       expect(journal.patches).toEqual([]);
+    });
+
+    it("save with keepJournal leaves the journal in place (SP-023)", async () => {
+      const provider = makeProvider();
+      const created = await provider.create(freshMeta());
+      const patches: JsonPatchOp[] = [{ op: "replace", path: "/x", value: 1 }];
+      await provider.autosaveJournal(created.id, 0, patches);
+      await provider.save(created.id, { meta: { ...created, name: "renamed" }, container: new Uint8Array([1]), sidecar: null }, { keepJournal: true });
+      expect((await provider.loadJournal(created.id)).patches).toEqual(patches);
+      expect((await provider.load(created.id)).meta.name).toBe("renamed");
     });
 
     it("loadJournal after a crash-simulated restart replays to the same state autosaveJournal produced (crash recovery ≡ sync protocol)", async () => {

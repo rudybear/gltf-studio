@@ -39,9 +39,10 @@ export interface StorageProvider {
    * a subsequent `load(id)` round-trips both. SP-017: rejects with a
    * StorageError of kind "quota-exceeded" when the backend refuses the
    * write on quota grounds; SP-019: kind "permission-revoked" for a
-   * File-System-Access handle whose permission was revoked.
+   * File-System-Access handle whose permission was revoked. SP-023:
+   * `keepJournal` leaves the journal in place (a write that consolidates none of it).
    */
-  save(id: string, data: ProjectData): Promise<void>;
+  save(id: string, data: ProjectData, options?: { keepJournal?: boolean }): Promise<void>;
 
   /**
    * SP-004/SP-014: append-only within a rev-window, doubling as the future

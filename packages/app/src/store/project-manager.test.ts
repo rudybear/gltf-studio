@@ -846,6 +846,25 @@ describe("editing while a recovery decision is pending (UX-146)", () => {
   });
 });
 
+describe("a crash during a rename (UX-147)", () => {
+  it("cannot lose the journal: the save that renames does not clear it", async () => {
+    const b = await openNew("b.glb");
+    const a = await openNew("a.glb");
+    rename0("edited");
+    await useAppStore.getState().openProjectById(b);
+    const { storage } = useAppStore.getState();
+    const append = storage.autosaveJournal;
+    // A crash right after the rename's save: nothing later in the rename gets to run.
+    storage.autosaveJournal = async () => {
+      throw new Error("tab closed");
+    };
+    await useAppStore.getState().renameProject(a, "renamed");
+    storage.autosaveJournal = append;
+
+    expect(await onDisk(a)).toEqual({ name: "renamed", node: "n", journal: 1 });
+  });
+});
+
 describe("a plain edit-save-reload cycle (UX-123)", () => {
   it("writes exactly the edited bytes and the same metadata, and reloads them with nothing to recover", async () => {
     const before = { ...baseSceneJson(0), nodes: [{ name: "n" }] };

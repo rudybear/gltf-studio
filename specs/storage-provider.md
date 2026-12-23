@@ -47,6 +47,7 @@ Prefix: `SP`. Numbers below continue from the two IDs seeded in `specs/engine-ap
 - [SP-014] (active) `autosaveJournal(id, sinceRev, patches)` appends `patches` to `id`'s append-only journal, scoped to the rev-window starting at `sinceRev`; it never removes or reorders previously appended entries.
 - [SP-015] (active) Journal replay is defined as: load the project's base `ProjectData` via `load(id)`, then apply `loadJournal(id)`'s `patches` to it in the order they were appended.
 - [SP-016] (active) A successful `save(id, data)` clears that project's journal — the newly saved container/sidecar becomes the new base, leaving no patches to replay from it.
+- [SP-023] (active) `save(id, data, { keepJournal: true })` writes `data` and leaves the journal as it is, in one call: for a write that consolidates none of the journaled edits (a rename, `specs/ux-shell.md` UX-147), so no crash can fall between the write and restoring the journal.
 
 ### Error semantics
 

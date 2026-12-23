@@ -91,7 +91,7 @@ export class FileSystemAccessStorage implements StorageProvider {
     };
   }
 
-  async save(id: string, data: ProjectData): Promise<void> {
+  async save(id: string, data: ProjectData, options?: { keepJournal?: boolean }): Promise<void> {
     await this.#checkPermission();
     const sidecarText = JSON.stringify(data.sidecar);
     const sidecarSize = new TextEncoder().encode(sidecarText).length;
@@ -104,8 +104,8 @@ export class FileSystemAccessStorage implements StorageProvider {
     await this.#writeMeta(dir, data.meta);
     await this.#writeFile(dir, "container.bin", data.container);
     await this.#writeFile(dir, "sidecar.json", sidecarText);
-    // SP-016: a successful save clears the project's journal.
-    await dir.removeEntry("journal.json").catch(() => undefined);
+    // SP-016: a successful save clears the project's journal; SP-023: unless told to keep it.
+    if (!options?.keepJournal) await dir.removeEntry("journal.json").catch(() => undefined);
   }
 
   async autosaveJournal(id: string, sinceRev: number, patches: JsonPatchOp[]): Promise<void> {
