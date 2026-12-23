@@ -144,6 +144,7 @@ process.
 - [UX-146] (active) While a recovery prompt (`UX-125`) is pending, the open document is locked until Recover or Discard: the banner reads `Document locked until recovery is decided — Recover or Discard to edit.`; commands, undo/redo, Copilot accept, the gizmo, script Apply, Play and deleting that project are refused; no `UX-123` checkpoint runs, so the journal is kept (a reload offers it again). Opening, creating, importing, loading a starter, renaming and duplicating stay available, none of which drops the journal. The prompt stays visible in fullscreen (`UX-315`); a Discard that cannot be saved keeps the prompt.
 - [UX-147] (active) A rename never removes the journal, not even between two writes (`SP-023`): a crash during it leaves the unconsolidated edits recoverable.
 - [UX-148] (active) A project deleted while a rename or other write of it is running stays deleted.
+- [UX-149] (active) A thumbnail whose capture was still running when another project was opened is dropped rather than stored for the project being saved.
 
 ### Tour entry point
 

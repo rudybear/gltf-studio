@@ -891,6 +891,31 @@ describe("deleting a project while it is renamed (UX-148)", () => {
   });
 });
 
+describe("a thumbnail captured across a project switch (UX-149)", () => {
+  it("is not stored as the thumbnail of the project being saved", async () => {
+    const b = await openNew("b.glb");
+    const a = await openNew("a.glb");
+    let release!: () => void;
+    let markStarted!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const started = new Promise<void>((r) => (markStarted = r));
+    const snapshot = async (): Promise<Blob> => {
+      markStarted();
+      await gate;
+      return new Blob(["what b looks like"]);
+    };
+    useAppStore.setState({ renderHost: { snapshot } as never });
+    rename0("edited");
+    await started;
+    await useAppStore.getState().openProjectById(b);
+    release();
+    await sleep(100);
+
+    expect(await onDisk(a)).toEqual({ name: "a", node: "edited", journal: 0 });
+    expect((await useAppStore.getState().storage.load(a)).meta.thumbnail).toBeUndefined();
+  });
+});
+
 describe("a plain edit-save-reload cycle (UX-123)", () => {
   it("writes exactly the edited bytes and the same metadata, and reloads them with nothing to recover", async () => {
     const before = { ...baseSceneJson(0), nodes: [{ name: "n" }] };

@@ -1076,7 +1076,9 @@ async function runAutosave(): Promise<void> {
     // the project's existing thumbnail untouched rather than failing the save.
     // UX-145: rate-limited; in between, `projectMeta` keeps the last one.
     const thumbnailDue = Date.now() - (thumbnailTakenAt.get(projectId) ?? -Infinity) >= THUMBNAIL_MIN_INTERVAL_MS;
-    const thumbnail = thumbnailDue ? await tryCaptureThumbnail(renderHost) : undefined;
+    const captured = thumbnailDue ? await tryCaptureThumbnail(renderHost) : undefined;
+    // UX-149: the viewport may be showing another project by the time the capture resolves.
+    const thumbnail = useAppStore.getState().history === history ? captured : undefined;
     if (thumbnail) thumbnailTakenAt.set(projectId, Date.now());
     // UX-141: serialized only now, because storage.save() clears the whole journal: an edit made
     // during the capture has to be in these bytes or it exists nowhere once they are written.
