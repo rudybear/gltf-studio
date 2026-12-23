@@ -71,15 +71,22 @@ export const SAMPLE_GALLERY: readonly SampleDescriptor[] = [
 // `import.meta.env.BASE_URL` (not a hardcoded "/") so the fetch path also
 // works once deployed under a GitHub Pages project-site
 // subpath.
-export async function loadStarter(sample: SampleDescriptor): Promise<void> {
-  const { importGlb, pushToast } = useAppStore.getState();
+/** Resolves `false` when the call was ignored because another starter is already loading. */
+export async function loadStarter(sample: SampleDescriptor): Promise<boolean> {
+  const { importGlb, pushToast, loadingStarter } = useAppStore.getState();
+  // UX-138: one at a time, claimed before the first await, so a second click cannot create a second project.
+  if (loadingStarter !== null) return false;
+  useAppStore.setState({ loadingStarter: sample.key });
   try {
     const bytes = sample.file ? await fetchSampleBytes(sample.file) : buildEmptySceneGlb();
     await importGlb({ name: sample.file ?? "Untitled.glb", bytes });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     pushToast(`Couldn't load "${sample.label}": ${message}`);
+  } finally {
+    useAppStore.setState({ loadingStarter: null });
   }
+  return true;
 }
 
 async function fetchSampleBytes(file: string): Promise<Uint8Array> {

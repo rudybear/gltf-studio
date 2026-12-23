@@ -234,6 +234,8 @@ export interface AppState {
   journalSinceRev: number;
   // -- project manager (specs/ux-shell.md UX-122) --
   projectManagerOpen: boolean;
+  /** UX-138: the starter being fetched/imported right now (`lib/starters.ts`'s `loadStarter`), else `null`. */
+  loadingStarter: string | null;
   /** `StorageProvider.listProjects()`'s result (SP-022 order), refreshed on open and after any action that changes it. */
   projects: ProjectMeta[];
   // -- crash recovery (specs/ux-shell.md UX-125) --
@@ -1189,6 +1191,7 @@ export const useAppStore = create<AppState>((set, get) => {
   document: null,
   journalSinceRev: 0,
   projectManagerOpen: false,
+  loadingStarter: null,
   projects: [],
   recoveryOffer: null,
   shareDialog: null,

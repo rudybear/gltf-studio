@@ -42,6 +42,7 @@ export function ProjectManager(): JSX.Element | null {
   const renameProject = useAppStore((s) => s.renameProject);
   const duplicateProject = useAppStore((s) => s.duplicateProject);
   const deleteProject = useAppStore((s) => s.deleteProject);
+  const loadingStarter = useAppStore((s) => s.loadingStarter);
   const playLocked = useAppStore((s) => s.playState !== "stopped" || s.playStarting);
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -74,8 +75,7 @@ export function ProjectManager(): JSX.Element | null {
 
   /** UX-135: the gallery card's own Load, then close -- the same shape as Open/New project. */
   async function onLoadStarter(starter: SampleDescriptor): Promise<void> {
-    await loadStarter(starter);
-    closeProjectManager();
+    if (await loadStarter(starter)) closeProjectManager();
   }
 
   const confirmTarget = confirmDeleteId ? (projects.find((p) => p.id === confirmDeleteId) ?? null) : null;
@@ -219,10 +219,10 @@ export function ProjectManager(): JSX.Element | null {
                     <button
                       className="btn small"
                       data-testid={`project-manager.starters.card.${starter.key}.load`}
-                      disabled={playLocked}
+                      disabled={playLocked || loadingStarter !== null}
                       onClick={() => void onLoadStarter(starter)}
                     >
-                      Load
+                      {loadingStarter === starter.key ? "Loading…" : "Load"}
                     </button>
                   </div>
                 </li>

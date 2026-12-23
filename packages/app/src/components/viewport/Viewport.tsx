@@ -83,6 +83,7 @@ export function Viewport(): JSX.Element {
   const history = useAppStore((s) => s.history);
   const audioHost = useAppStore((s) => s.audioHost);
   const pushToast = useAppStore((s) => s.pushToast);
+  const loadingStarter = useAppStore((s) => s.loadingStarter);
   const selectedNodeIndex = useAppStore((s) => s.selectedNodeIndex);
   const hoveredNodeIndex = useAppStore((s) => s.hoveredNodeIndex);
   const gizmoMode = useAppStore((s) => s.gizmoMode);
@@ -714,9 +715,10 @@ export function Viewport(): JSX.Element {
                     <button
                       className="btn"
                       data-testid={`viewport.gallery.card.${sample.key}.load`}
+                      disabled={loadingStarter !== null}
                       onClick={() => void loadStarter(sample)}
                     >
-                      Load
+                      {loadingStarter === sample.key ? "Loading…" : "Load"}
                     </button>
                   </div>
                 ))}
