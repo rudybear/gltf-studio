@@ -11,9 +11,14 @@
 // app's apps/demo/src/scene-utils.ts (the "reuse sources" this package's
 // spec — specs/render-host.md's implementation notes — calls out by name).
 import * as THREE from "three";
+import { isGaussianSplat } from "./gaussian-splats.js";
 
 export function disposeObject3D(root: THREE.Object3D): void {
   root.traverse((object) => {
+    if (isGaussianSplat(object)) {
+      object.dispose(); // its storage buffers are not reachable from geometry/material.
+      return;
+    }
     const mesh = object as THREE.Mesh;
     if ((mesh as unknown as { isMesh?: boolean }).isMesh) {
       mesh.geometry?.dispose();

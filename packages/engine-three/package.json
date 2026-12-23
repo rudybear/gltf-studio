@@ -25,12 +25,13 @@
     "@gltf-studio/engine-api": "workspace:*",
     "@gltfi/gltf": "0.0.1",
     "@gltfi/three-adapter": "^0.2.0",
-    "three": "^0.180.0"
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@gltf-studio/contract-tests": "workspace:*",
-    "@types/three": "^0.180.0",
+    "@types/three": "^0.188.0",
     "@vitest/browser": "^2.1.8",
+    "@webgpu/types": "^0.1.74",
     "playwright": "^1.55.0",
     "vitest": "^2.1.8"
   }

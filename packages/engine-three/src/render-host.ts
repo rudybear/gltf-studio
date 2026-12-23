@@ -3,9 +3,11 @@
 // questions" section for the concrete shape choices this implementation
 // makes where the RenderHost interface (packages/engine-api) deliberately
 // stays generic (mount's container contract, loadScene's input shape,
-// applyPointer's value shape, PickResult's `distance` field) and for the
-// WebGLRenderer-over-WebGPURenderer decision.
+// applyPointer's value shape, PickResult's `distance` field). The renderer is
+// three's WebGPURenderer on either of its backends, see
+// docs/adr/0007-webgpu-renderer-webgl2-fallback.md.
 import * as THREE from "three";
+import { DirectRenderPipeline, type WebGPURenderer } from "three/webgpu";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
@@ -36,9 +38,12 @@ import type {
 import { disposeObject3D } from "./dispose-object3d.js";
 import { BoundingVolumeHelperObject, buildExternalAssetsReport, type ExternalAssetsReport } from "./gltf21-helpers.js";
 import { frameCameraOnObject } from "./frame-camera.js";
+import { gaussianSplatPlugin, hasOnlyLinearSplats, resetSplatsForNewRenderer } from "./gaussian-splats.js";
 import { applyDoubleSidedPatch, applyTextureSlotClearPatch } from "./material-extras.js";
 import { classifyPatchBatch } from "./patch-classify.js";
 import { coercePointerValue } from "./pointer-value.js";
+import { startRenderer, type StartedRenderer } from "./renderer-backend.js";
+import type { RendererPreference, RendererStatus, SplatReport } from "./renderer-types.js";
 import { toGlbArrayBuffer } from "./scene-input.js";
 
 /**
@@ -291,10 +296,33 @@ export interface RendererStats {
   textures: number;
 }
 
+export interface ThreeRenderHostOptions {
+  /** RH-041. Default `"auto"`. */
+  renderer?: RendererPreference;
+}
+
+const emptySplatReport = (): SplatReport => ({ splats: 0, shownAsPoints: [] });
+
+/** RH-045: a driver that keeps failing must not be restarted for ever. */
+const MAX_RENDERER_RECOVERIES = 3;
+
 export class ThreeRenderHost implements RenderHost {
   private container: HTMLElement | null = null;
   private canvas: HTMLCanvasElement | null = null;
-  private renderer: THREE.WebGLRenderer | null = null;
+  // RH-040: starting a backend is async while mount() is not. `started` and
+  // `renderer` are null until it is up (and while a lost device is being
+  // replaced); `rendererReady` settles, never rejects, when that is decided.
+  private started: StartedRenderer | null = null;
+  private renderer: WebGPURenderer | null = null;
+  private pipeline: DirectRenderPipeline | null = null;
+  private rendererReady: Promise<void> = Promise.resolve();
+  private rendererRecoveries = 0;
+  private rendererStatus: RendererStatus = { state: "starting", backend: null, reason: null };
+  private readonly rendererStatusHandlers = new Set<(status: RendererStatus) => void>();
+  private splatReport = emptySplatReport();
+  // RH-042: what can make the loaded model need blending in linear light.
+  private transmissiveMeshes: Array<{ mesh: THREE.Mesh; materials: THREE.MeshPhysicalMaterial[] }> = [];
+  private linearSplatsOnly = false;
   private scene: THREE.Scene | null = null;
   private camera: THREE.PerspectiveCamera | null = null;
   private controls: OrbitControls | null = null;
@@ -356,6 +384,8 @@ export class ThreeRenderHost implements RenderHost {
 
   private loadToken = 0;
 
+  constructor(private readonly options: ThreeRenderHostOptions = {}) {}
+
   private readonly tick = (): void => {
     this.rafHandle = requestAnimationFrame(this.tick);
     this.controls?.update();
@@ -388,18 +418,50 @@ export class ThreeRenderHost implements RenderHost {
     for (const helper of this.editorHelperObjects.values()) {
       (helper as { update?: () => void }).update?.();
     }
-    if (this.renderer && this.scene && this.camera) {
-      this.renderer.render(this.scene, this.camera);
+    try {
+      this.renderFrame();
+    } catch (error) {
+      // RH-045: a WebGPU implementation that starts but cannot draw also falls back.
+      if (this.started?.backend !== "webgpu") {
+        throw error;
+      }
+      console.error("WebGPU rendering failed, switching to WebGL 2:", error);
+      this.recoverRenderer(this.started, error instanceof Error ? error.message : String(error));
     }
   };
+
+  /**
+   * RH-042. Normally every material encodes its own output, so transparent
+   * surfaces (and splats) blend in display space, as they did with
+   * `WebGLRenderer`. Transmission samples the framebuffer and needs it linear,
+   * so a scene showing a transmissive material goes through three's default
+   * path (linear framebuffer + output pass) instead.
+   */
+  private renderFrame(): void {
+    if (!this.renderer || !this.pipeline || !this.scene || !this.camera) {
+      return;
+    }
+    if (this.needsLinearBlending()) {
+      this.renderer.render(this.scene, this.camera);
+    } else {
+      this.pipeline.render(this.scene, this.camera);
+    }
+  }
+
+  private needsLinearBlending(): boolean {
+    return (
+      this.linearSplatsOnly ||
+      this.transmissiveMeshes.some(({ mesh, materials }) => materials.some((m) => m.transmission > 0) && isEffectivelyVisible(mesh))
+    );
+  }
 
   // ---------------------------------------------------------------------
   // Lifecycle: mount / dispose (RH-004..RH-010)
   // ---------------------------------------------------------------------
 
   mount(container: HTMLElement): void {
-    if (!this.renderer) {
-      this.initRenderer();
+    if (!this.canvas) {
+      this.initViewport();
     }
     if (this.container !== container) {
       this.detachCanvas();
@@ -411,13 +473,11 @@ export class ThreeRenderHost implements RenderHost {
     this.resize();
   }
 
-  private initRenderer(): void {
+  private initViewport(): void {
     const canvas = document.createElement("canvas");
     this.canvas = canvas;
-
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
-    renderer.setPixelRatio(Math.min(typeof devicePixelRatio === "number" ? devicePixelRatio : 1, 2));
-    this.renderer = renderer;
+    this.rendererRecoveries = 0;
+    this.rendererReady = this.bringUpRenderer(canvas, this.options.renderer ?? "auto");
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x11141a);
@@ -449,13 +509,112 @@ export class ThreeRenderHost implements RenderHost {
     camera.position.set(2, 2, 3);
     this.camera = camera;
 
-    const controls = new OrbitControls(camera, renderer.domElement);
+    const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
     this.controls = controls;
 
     this.diagnostics = new DiagnosticsRecorder();
 
     this.rafHandle = requestAnimationFrame(this.tick);
+  }
+
+  /** Starts a backend for `canvas` and installs it, unless the host was disposed (or moved on to another canvas) meanwhile. */
+  private async bringUpRenderer(canvas: HTMLCanvasElement, preference: RendererPreference, reason?: string): Promise<void> {
+    this.setRendererStatus({ state: "starting", backend: null, reason: null });
+    let started: StartedRenderer;
+    try {
+      started = await startRenderer(canvas, preference, reason);
+    } catch (error) {
+      if (this.canvas === canvas) {
+        this.setRendererStatus({ state: "unavailable", backend: null, reason: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+    if (this.canvas !== canvas) {
+      started.dispose();
+      return;
+    }
+    if (started.canvas !== canvas) {
+      this.replaceCanvas(started.canvas);
+    }
+    const { renderer } = started;
+    renderer.setPixelRatio(Math.min(typeof devicePixelRatio === "number" ? devicePixelRatio : 1, 2));
+    const markLost = renderer.onDeviceLost;
+    renderer.onDeviceLost = (info) => {
+      markLost.call(renderer, info);
+      this.recoverRenderer(started, info.message);
+    };
+    this.started = started;
+    this.renderer = renderer;
+    this.pipeline = new DirectRenderPipeline(renderer);
+    this.resize();
+    this.setRendererStatus({ state: "ready", backend: started.backend, reason: started.fallbackReason });
+  }
+
+  /** RH-045: the GPU device or WebGL context died. The scene lives on the CPU side, so a fresh renderer on a fresh canvas uploads it again. */
+  private recoverRenderer(lost: StartedRenderer, message: string): void {
+    if (this.started !== lost) {
+      return; // already disposed or replaced.
+    }
+    this.releaseRenderer();
+    if (this.rendererRecoveries >= MAX_RENDERER_RECOVERIES) {
+      this.setRendererStatus({ state: "unavailable", backend: null, reason: `the graphics driver keeps failing (${message})` });
+      return;
+    }
+    this.rendererRecoveries++;
+    if (this.modelRoot) {
+      resetSplatsForNewRenderer(this.modelRoot);
+    }
+    const canvas = document.createElement("canvas");
+    this.replaceCanvas(canvas);
+    this.rendererReady = this.bringUpRenderer(canvas, "webgl", `the ${lost.backend === "webgpu" ? "WebGPU device" : "WebGL context"} was lost: ${message}`);
+  }
+
+  /** A canvas is tied to its first context type for life, so changing backend means changing canvas. */
+  private replaceCanvas(canvas: HTMLCanvasElement): void {
+    const previous = this.canvas;
+    this.canvas = canvas;
+    if (previous?.parentElement) {
+      previous.replaceWith(canvas);
+    }
+    for (const controls of [this.controls, this.gizmo]) {
+      if (controls) {
+        controls.disconnect();
+        controls.connect(canvas);
+      }
+    }
+  }
+
+  private releaseRenderer(): void {
+    this.pipeline?.dispose();
+    this.started?.dispose();
+    this.pipeline = null;
+    this.started = null;
+    this.renderer = null;
+  }
+
+  private setRendererStatus(status: RendererStatus): void {
+    this.rendererStatus = status;
+    for (const handler of this.rendererStatusHandlers) {
+      handler(status);
+    }
+  }
+
+  /** RH-040 (beyond the RenderHost interface): which backend draws the viewport, and why not WebGPU. */
+  getRendererStatus(): RendererStatus {
+    return this.rendererStatus;
+  }
+
+  onRendererStatusChange(handler: (status: RendererStatus) => void): () => void {
+    this.rendererStatusHandlers.add(handler);
+    return () => {
+      this.rendererStatusHandlers.delete(handler);
+    };
+  }
+
+  /** RH-044 (beyond the RenderHost interface): how the loaded document's Gaussian splats are being shown. */
+  getSplatReport(): SplatReport {
+    return this.splatReport;
   }
 
   private detachCanvas(): void {
@@ -478,7 +637,7 @@ export class ThreeRenderHost implements RenderHost {
   }
 
   dispose(): void {
-    if (!this.renderer) {
+    if (!this.canvas) {
       return; // RH-005/RH-006: idempotent, and safe with no prior mount.
     }
     this.loadToken++; // invalidate any in-flight loadScene
@@ -531,10 +690,12 @@ export class ThreeRenderHost implements RenderHost {
     this.controls?.dispose();
     this.controls = null;
 
-    this.renderer.dispose();
+    this.releaseRenderer();
     this.detachCanvas();
 
-    this.renderer = null;
+    this.transmissiveMeshes = [];
+    this.linearSplatsOnly = false;
+    this.splatReport = emptySplatReport();
     this.canvas = null;
     this.container = null;
     this.scene = null;
@@ -549,7 +710,7 @@ export class ThreeRenderHost implements RenderHost {
   // ---------------------------------------------------------------------
 
   async loadScene(json: unknown): Promise<void> {
-    if (!this.renderer || !this.scene || !this.camera) {
+    if (!this.scene || !this.camera) {
       throw new Error("RenderHost.loadScene: call mount() first");
     }
     const buffer = toGlbArrayBuffer(json);
@@ -578,6 +739,9 @@ export class ThreeRenderHost implements RenderHost {
         onError: "warn"
       }
     });
+
+    const splatReport = emptySplatReport();
+    loader.register(gaussianSplatPlugin(splatReport));
 
     const gltf = await loader.parseAsync(buffer, "");
     if (token !== this.loadToken) {
@@ -620,6 +784,16 @@ export class ThreeRenderHost implements RenderHost {
 
     this.modelRoot = gltf.scene;
     this.scene.add(this.modelRoot);
+    this.splatReport = splatReport;
+    this.linearSplatsOnly = hasOnlyLinearSplats(this.modelRoot);
+    this.transmissiveMeshes = [];
+    this.modelRoot.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      const materials = [mesh.material ?? []].flat().filter((m): m is THREE.MeshPhysicalMaterial => "transmission" in m);
+      if (materials.length > 0) {
+        this.transmissiveMeshes.push({ mesh, materials });
+      }
+    });
     frameCameraOnObject(this.camera, this.controls?.target, this.modelRoot);
     this.controls?.update();
 
@@ -636,6 +810,10 @@ export class ThreeRenderHost implements RenderHost {
     // toggle does not survive a reload (a deliberate v1 simplicity choice,
     // documented on that method's own doc comment, not an oversight).
     this.applyStudioLighting(!documentHasPunctualLights(this.currentJson));
+
+    // RH-040: "loaded" means "on screen next frame". Last, because the scene must accept edits
+    // (patchScene) as soon as it is parsed, not only once the GPU backend is up.
+    await this.rendererReady;
   }
 
   /** Full punctual-light control: sets both studio-rig lights' intensity to full strength or `STUDIO_DIM_FACTOR` of it (never `0` — see the two light fields' own doc comment) and records `studioLightingFull` for `getStudioLightingEnabled()` to read back. */
@@ -871,7 +1049,7 @@ export class ThreeRenderHost implements RenderHost {
   // ---------------------------------------------------------------------
 
   attachGizmo(nodeIndex: number, mode: GizmoMode): void {
-    if (!this.renderer || !this.camera || !this.scene || !this.tables) {
+    if (!this.canvas || !this.camera || !this.scene || !this.tables) {
       throw new Error("RenderHost.attachGizmo: call mount() and loadScene() first");
     }
     const object = this.tables.nodeByIndex[nodeIndex];
@@ -895,7 +1073,7 @@ export class ThreeRenderHost implements RenderHost {
       return;
     }
     if (!this.gizmo) {
-      const gizmo = new TransformControls(this.camera, this.renderer.domElement);
+      const gizmo = new TransformControls(this.camera, this.canvas);
       this.scene.add(gizmo.getHelper());
       gizmo.addEventListener("dragging-changed", (event) => {
         if (this.controls) {
@@ -1215,20 +1393,28 @@ export class ThreeRenderHost implements RenderHost {
    * see specs/render-host.md's own note on `snapshot()`.)
    */
   async snapshot(): Promise<Blob> {
-    if (!this.renderer || !this.scene || !this.camera) {
+    if (!this.scene || !this.camera) {
       throw new Error("RenderHost.snapshot: call mount() first");
+    }
+    await this.rendererReady;
+    const canvas = this.canvas;
+    if (!this.renderer || !canvas) {
+      throw new Error(`RenderHost.snapshot: nothing to capture (${this.rendererStatus.reason ?? "the viewport was disposed"})`);
     }
     const helpersWereVisible = this.editorHelperGroup?.visible ?? false;
     if (this.editorHelperGroup) {
       this.editorHelperGroup.visible = false;
     }
-    this.renderer.render(this.scene, this.camera);
-    if (this.editorHelperGroup) {
-      this.editorHelperGroup.visible = helpersWereVisible;
+    try {
+      this.renderFrame();
+    } finally {
+      if (this.editorHelperGroup) {
+        this.editorHelperGroup.visible = helpersWereVisible;
+      }
     }
-    const renderer = this.renderer;
+    // toBlob must be called in the same task as the render: a WebGPU canvas is cleared once it has been presented.
     return await new Promise<Blob>((resolve, reject) => {
-      renderer.domElement.toBlob((blob) => {
+      canvas.toBlob((blob) => {
         if (blob) {
           resolve(blob);
         } else {
@@ -1253,7 +1439,7 @@ export class ThreeRenderHost implements RenderHost {
    * instead of guessing from `mount()` having been called.
    */
   isReady(): boolean {
-    return this.tables !== null;
+    return this.tables !== null && this.rendererStatus.state !== "starting";
   }
 
   /** Frames `nodeIndex`'s bounding box, or the whole loaded scene when `nodeIndex` is null (UX-308, including its now-resolved no-selection case). */
@@ -1339,6 +1525,6 @@ export class ThreeRenderHost implements RenderHost {
   }
 }
 
-export function createThreeRenderHost(): ThreeRenderHost {
-  return new ThreeRenderHost();
+export function createThreeRenderHost(options?: ThreeRenderHostOptions): ThreeRenderHost {
+  return new ThreeRenderHost(options);
 }

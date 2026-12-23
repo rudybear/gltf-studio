@@ -12,7 +12,14 @@ import { defineConfig } from "vitest/config";
 
 const useSystemChrome = process.env.GLTF_STUDIO_PLAYWRIGHT_CHANNEL !== "0";
 
+// GLTF_STUDIO_WEBGPU=1: hardware WebGPU instead of software WebGL (local machines with a GPU; CI has none).
+const useWebGpu = process.env.GLTF_STUDIO_WEBGPU === "1";
+const gpuArgs = useWebGpu
+  ? ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--disable-vulkan-surface", "--use-angle=gl-egl"]
+  : ["--use-gl=angle", "--use-angle=swiftshader"];
+
 export default defineConfig({
+  define: { __GLTF_STUDIO_WEBGPU__: JSON.stringify(useWebGpu) },
   // GTF-005: the 2.1 tests import the repo-level samples/gltf-2.1 fixtures (outside this package root).
   server: { fs: { allow: ["../.."] } },
   assetsInclude: ["**/*.glb"],
@@ -29,7 +36,7 @@ export default defineConfig({
       providerOptions: {
         launch: {
           ...(useSystemChrome ? { channel: "chrome" } : {}),
-          args: ["--no-sandbox", "--disable-gpu-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--ignore-gpu-blocklist"]
+          args: ["--no-sandbox", "--disable-gpu-sandbox", ...gpuArgs, "--ignore-gpu-blocklist"]
         }
       }
     }
