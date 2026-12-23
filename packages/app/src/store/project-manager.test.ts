@@ -278,3 +278,47 @@ describe("project manager row actions (UX-122)", () => {
     expect(state.projectId).toBe(meta.id);
   });
 });
+
+describe("replacing the document while playing (UX-136)", () => {
+  async function twoProjects(): Promise<{ openId: string; otherId: string }> {
+    await useAppStore.getState().importGlb({ name: "other.glb", bytes: glbBytes(baseSceneJson(1)) });
+    const otherId = useAppStore.getState().projectId!;
+    await useAppStore.getState().importGlb({ name: "open.glb", bytes: glbBytes(baseSceneJson(2)) });
+    return { openId: useAppStore.getState().projectId!, otherId };
+  }
+
+  for (const lock of [{ playState: "playing" }, { playState: "paused" }, { playStarting: true }] as const) {
+    it(`refuses open / import / new / delete-open / recover, writing and removing nothing (${JSON.stringify(lock)})`, async () => {
+      const { openId, otherId } = await twoProjects();
+      const { storage, document } = useAppStore.getState();
+      const meta = (await storage.load(otherId)).meta;
+      useAppStore.setState({
+        ...lock,
+        recoveryOffer: { projectId: otherId, projectName: "other", meta, container: glbBytes(baseSceneJson(9)), sidecar: null, patches: [] }
+      });
+      const app = useAppStore.getState();
+
+      await app.openProjectById(otherId);
+      await app.importGlb({ name: "new.glb", bytes: glbBytes(baseSceneJson(3)) });
+      await app.newProjectFromManager();
+      await app.deleteProject(openId);
+      app.applyRecovery();
+
+      const after = useAppStore.getState();
+      expect(after.projectId).toBe(openId);
+      expect(after.document).toBe(document);
+      expect(after.recoveryOffer).not.toBeNull();
+      expect((await storage.listProjects()).map((p) => p.id).sort()).toEqual([openId, otherId].sort());
+      expect(after.toasts.map((t) => t.text)).toContain("Document locked while playing — Stop to edit.");
+      useAppStore.setState({ playState: "stopped", playStarting: false });
+    });
+  }
+
+  it("still deletes a project that is not the open one", async () => {
+    const { openId, otherId } = await twoProjects();
+    useAppStore.setState({ playState: "playing" });
+    await useAppStore.getState().deleteProject(otherId);
+    expect((await useAppStore.getState().storage.listProjects()).map((p) => p.id)).toEqual([openId]);
+    useAppStore.setState({ playState: "stopped" });
+  });
+});

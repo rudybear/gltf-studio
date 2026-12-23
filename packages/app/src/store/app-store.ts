@@ -1151,6 +1151,22 @@ export const useAppStore = create<AppState>((set, get) => {
     if (recoveredPatches.length > 0) scheduleAutosave();
   }
 
+  /**
+   * UX-136: replacing or dropping the open document is refused while playing or paused (and while
+   * Play is starting), the same way Undo is -- otherwise the running session outlives its document.
+   */
+  function refuseWhilePlaying(): boolean {
+    const { playState, playStarting, pushToast } = get();
+    if (playState === "stopped" && !playStarting) return false;
+    pushToast("Document locked while playing — Stop to edit.");
+    return true;
+  }
+
+  /** UX-136: a Copilot "Try in play" preview is not a document lock; end it (engine stopped, scene restored) before the document goes. */
+  async function endTryInPlay(): Promise<void> {
+    if (get().tryInPlayEntryId !== null) await get().stopTryInPlay();
+  }
+
   return {
   storage: new IndexedDBStorage(),
   projectId: null,
@@ -1286,6 +1302,7 @@ export const useAppStore = create<AppState>((set, get) => {
 
   async importGlb(file, importOptions) {
     const { storage, log, pushToast } = get();
+    if (refuseWhilePlaying()) return;
     try {
       // Validate BEFORE persisting anything -- a parse failure must leave
       // storage untouched (no phantom empty project), same guarantee the
@@ -1297,6 +1314,9 @@ export const useAppStore = create<AppState>((set, get) => {
       const meta: ProjectMeta = await storage.create({ name, createdAt: now, updatedAt: now });
       await storage.save(meta.id, { meta, container: file.bytes, sidecar: null });
 
+      await endTryInPlay();
+      // Play may have started while the writes above were in flight; the new project stays saved, unopened.
+      if (refuseWhilePlaying()) return;
       installProject(meta, file.bytes, { parsed, externalFiles: importOptions?.externalFiles });
       log("info", `Imported "${file.name}" (${file.bytes.byteLength.toLocaleString()} bytes).`);
       logGltf21Diagnostics(log, parsed, file.name);
@@ -1308,6 +1328,7 @@ export const useAppStore = create<AppState>((set, get) => {
   },
 
   async importFiles(files) {
+    if (refuseWhilePlaying()) return;
     const { importGlb, log, pushToast } = get();
     if (files.length === 0) return;
     // A brand-new pick/drop attempt supersedes any still-open missing-files
@@ -1371,7 +1392,7 @@ export const useAppStore = create<AppState>((set, get) => {
 
   async grantFolderAndRetryImport(dirHandle) {
     const { missingFilesDialog, importGlb, pushToast, log } = get();
-    if (!missingFilesDialog) return;
+    if (!missingFilesDialog || refuseWhilePlaying()) return;
     set({ missingFilesDialog: { ...missingFilesDialog, resolving: true } });
 
     const { resolved, missing } = await resolveUrisFromDirectory(dirHandle, missingFilesDialog.missing);
@@ -2574,8 +2595,11 @@ export const useAppStore = create<AppState>((set, get) => {
 
   async openProjectById(id) {
     const { storage, log, pushToast } = get();
+    if (refuseWhilePlaying()) return;
     try {
       const { data, pendingPatches } = await checkoutProject(storage, id);
+      await endTryInPlay();
+      if (refuseWhilePlaying()) return;
       // UX-125: open at the last-SAVED state first -- never a blank/stuck UI
       // while the user decides -- then separately offer recovery when the
       // journal is ahead of it.
@@ -2644,7 +2668,9 @@ export const useAppStore = create<AppState>((set, get) => {
 
   async deleteProject(id) {
     const { storage, projectId, log, pushToast } = get();
+    if (id === projectId && refuseWhilePlaying()) return;
     try {
+      if (id === projectId) await endTryInPlay();
       await storage.delete(id);
       set((state) => ({ projects: state.projects.filter((p) => p.id !== id) }));
       if (id === projectId) {
@@ -2674,13 +2700,17 @@ export const useAppStore = create<AppState>((set, get) => {
   // ---------------------------------------------------------------------
 
   applyRecovery() {
-    const { recoveryOffer, pushToast } = get();
-    if (!recoveryOffer) return;
-    installProject(recoveryOffer.meta, recoveryOffer.container, {
-      sidecar: recoveryOffer.sidecar,
-      recoveredPatches: recoveryOffer.patches
-    });
-    pushToast("Recovered unsaved changes.");
+    const { recoveryOffer, pushToast, tryInPlayEntryId } = get();
+    if (!recoveryOffer || refuseWhilePlaying()) return;
+    const apply = (): void => {
+      installProject(recoveryOffer.meta, recoveryOffer.container, {
+        sidecar: recoveryOffer.sidecar,
+        recoveredPatches: recoveryOffer.patches
+      });
+      pushToast("Recovered unsaved changes.");
+    };
+    if (tryInPlayEntryId === null) apply();
+    else void endTryInPlay().then(apply);
   },
 
   async discardRecovery() {

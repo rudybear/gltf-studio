@@ -13,6 +13,8 @@ export function RecoveryPrompt(): JSX.Element | null {
   const applyRecovery = useAppStore((s) => s.applyRecovery);
   const discardRecovery = useAppStore((s) => s.discardRecovery);
 
+  const playLocked = useAppStore((s) => s.playState !== "stopped" || s.playStarting);
+
   if (!recoveryOffer) return null;
 
   return (
@@ -30,7 +32,13 @@ export function RecoveryPrompt(): JSX.Element | null {
         >
           Discard
         </button>
-        <button className="btn small primary" data-testid="recovery.recover" onClick={applyRecovery}>
+        <button
+          className="btn small primary"
+          data-testid="recovery.recover"
+          disabled={playLocked}
+          title={playLocked ? "Document locked while playing — Stop to edit." : undefined}
+          onClick={applyRecovery}
+        >
           Recover
         </button>
       </div>

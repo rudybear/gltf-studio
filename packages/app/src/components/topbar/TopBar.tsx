@@ -51,6 +51,7 @@ export function TopBar(): JSX.Element {
   const projectName = useAppStore((s) => s.projectName);
   const saveStatus = useAppStore((s) => s.saveStatus);
   const importFiles = useAppStore((s) => s.importFiles);
+  const pushToast = useAppStore((s) => s.pushToast);
   const exportProject = useAppStore((s) => s.exportProject);
   const openExportAsDialog = useAppStore((s) => s.openExportAsDialog);
   const openProjectManager = useAppStore((s) => s.openProjectManager);
@@ -100,6 +101,12 @@ export function TopBar(): JSX.Element {
   // path). Falls back to the `<input>` automatically when unsupported, or if
   // the picker throws for any reason other than the user cancelling it.
   async function onImportClick(): Promise<void> {
+    // UX-136: said up front, before a file picker whose result would only be refused. Not `disabled`,
+    // so a file dropped on this button is still handled (and refused) here rather than by the browser.
+    if (playState !== "stopped" || playStarting) {
+      pushToast("Document locked while playing — Stop to edit.");
+      return;
+    }
     const showOpenFilePicker = getShowOpenFilePicker();
     if (showOpenFilePicker) {
       try {

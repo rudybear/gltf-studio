@@ -2143,6 +2143,11 @@ body.testid-mode [data-testid] {
   gap: 4px;
   flex: 0 0 auto;
 }
+.pm-locked-note {
+  margin: 0 0 8px;
+  font-size: 11px;
+  color: var(--accent);
+}
 /* UX-135: the starter list under the saved projects, scrolling with them. */
 .pm-starters h4 {
   margin: 14px 0 2px;

@@ -100,6 +100,7 @@ export function ProjectManager(): JSX.Element | null {
           <button
             className="btn primary"
             data-testid="project-manager.new"
+            disabled={playLocked}
             onClick={() => {
               void newProjectFromManager();
             }}
@@ -109,12 +110,18 @@ export function ProjectManager(): JSX.Element | null {
         </div>
 
         <div className="modal-body pm-body">
+          {playLocked && (
+            <p className="pm-locked-note" data-testid="project-manager.locked-note">
+              Document locked while playing — Stop to edit.
+            </p>
+          )}
           {projects.length === 0 ? (
             <div className="pm-empty" data-testid="project-manager.empty">
               <p>No saved projects yet.</p>
               <button
                 className="btn primary"
                 data-testid="project-manager.empty.new"
+                disabled={playLocked}
                 onClick={() => {
                   void newProjectFromManager();
                 }}
@@ -156,6 +163,7 @@ export function ProjectManager(): JSX.Element | null {
                     <button
                       className="btn small"
                       data-testid={`project-manager.row.${index}.open`}
+                      disabled={playLocked}
                       onClick={() => {
                         void openProjectFromManager(project.id);
                       }}
@@ -181,6 +189,7 @@ export function ProjectManager(): JSX.Element | null {
                     <button
                       className="btn small danger"
                       data-testid={`project-manager.row.${index}.delete`}
+                      disabled={playLocked && project.id === currentProjectId}
                       onClick={() => setConfirmDeleteId(project.id)}
                     >
                       Delete
@@ -194,7 +203,7 @@ export function ProjectManager(): JSX.Element | null {
           <section className="pm-starters" data-testid="project-manager.starters">
             <h4>Starter projects</h4>
             <p className="pm-starters-note">
-              {playLocked ? "Stop playback to load a starter." : "Each loads as a new project; your saved projects are kept."}
+              Each loads as a new project; your saved projects are kept.
             </p>
             <ul className="pm-list">
               {SAMPLE_GALLERY.map((starter) => (
