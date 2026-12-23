@@ -145,6 +145,7 @@ process.
 - [UX-147] (active) A rename never removes the journal, not even between two writes (`SP-023`): a crash during it leaves the unconsolidated edits recoverable.
 - [UX-148] (active) A project deleted while a rename or other write of it is running stays deleted.
 - [UX-149] (active) A thumbnail whose capture was still running when another project was opened is dropped rather than stored for the project being saved.
+- [UX-150] (active) A thumbnail capture that does not finish within 3s is given up on: the checkpoint saves without a new thumbnail, so renaming and reopening the project are never blocked by it.
 
 ### Tour entry point
 

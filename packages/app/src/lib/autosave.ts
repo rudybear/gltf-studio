@@ -13,6 +13,9 @@ export const AUTOSAVE_MAX_WAIT_MS = 10_000;
 /** UX-145: the shortest time between two thumbnail captures of one project. */
 export const THUMBNAIL_MIN_INTERVAL_MS = 10_000;
 
+/** UX-150: how long a thumbnail capture may take before the save goes on without it. */
+export const THUMBNAIL_TIMEOUT_MS = 3_000;
+
 export interface AutosaveScheduler {
   /** (Re)starts the debounce window -- called on every edit. The run is never more than `maxWaitMs` after the first call it covers. */
   schedule(): void;
@@ -54,12 +57,16 @@ export function createAutosaveScheduler(
   };
 }
 
-/** UX-124: best-effort -- a missing RenderHost (no mounted viewport yet) or a rejected snapshot resolves to `undefined` rather than failing the save that called it. */
+/** UX-124/UX-150: best-effort -- a missing RenderHost (no mounted viewport yet), a rejected snapshot or one that takes too long resolves to `undefined` rather than failing or blocking the save that called it. */
 export async function tryCaptureThumbnail(renderHost: RenderHost | null | undefined): Promise<Blob | undefined> {
   if (!renderHost) return undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await renderHost.snapshot();
+    const timeout = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), THUMBNAIL_TIMEOUT_MS)));
+    return await Promise.race([renderHost.snapshot(), timeout]);
   } catch {
     return undefined;
+  } finally {
+    clearTimeout(timer);
   }
 }

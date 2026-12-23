@@ -2,7 +2,7 @@
 // thumbnail capture, in isolation from the store.
 import { describe, expect, it, vi } from "vitest";
 import type { ActiveCameraState, RenderHost } from "@gltf-studio/engine-api";
-import { AUTOSAVE_DEBOUNCE_MS, createAutosaveScheduler, tryCaptureThumbnail } from "./autosave.js";
+import { AUTOSAVE_DEBOUNCE_MS, THUMBNAIL_TIMEOUT_MS, createAutosaveScheduler, tryCaptureThumbnail } from "./autosave.js";
 
 describe("createAutosaveScheduler (UX-123)", () => {
   it("runs once after the debounce window elapses", () => {
@@ -118,6 +118,14 @@ describe("tryCaptureThumbnail (UX-124)", () => {
     const blob = await tryCaptureThumbnail(host);
     expect(blob).toBeInstanceOf(Blob);
     expect(host.snapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives up on a snapshot that never settles (UX-150)", async () => {
+    vi.useFakeTimers();
+    const capture = tryCaptureThumbnail(fakeRenderHost({ snapshot: vi.fn(() => new Promise<Blob>(() => {})) }));
+    await vi.advanceTimersByTimeAsync(THUMBNAIL_TIMEOUT_MS);
+    await expect(capture).resolves.toBeUndefined();
+    vi.useRealTimers();
   });
 
   it("resolves undefined (never throws) when RenderHost.snapshot() rejects", async () => {

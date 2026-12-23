@@ -916,6 +916,21 @@ describe("a thumbnail captured across a project switch (UX-149)", () => {
   });
 });
 
+describe("a thumbnail capture that never finishes (UX-150)", () => {
+  it("is given up on, so the edit is saved and rename and reopen still work", async () => {
+    const a = await openNew("a.glb");
+    useAppStore.setState({ renderHost: { snapshot: () => new Promise<Blob>(() => {}) } as never });
+    rename0("edited");
+    await sleep(PAST_DEBOUNCE_MS);
+    const renaming = useAppStore.getState().renameProject(a, "renamed");
+    const reopening = useAppStore.getState().openProjectById(a);
+    await Promise.all([renaming, reopening]);
+    await sleep(100);
+
+    expect(await onDisk(a)).toEqual({ name: "renamed", node: "edited", journal: 0 });
+  }, 12000);
+});
+
 describe("a plain edit-save-reload cycle (UX-123)", () => {
   it("writes exactly the edited bytes and the same metadata, and reloads them with nothing to recover", async () => {
     const before = { ...baseSceneJson(0), nodes: [{ name: "n" }] };
