@@ -326,6 +326,12 @@ test.describe("→ Script jump: visible, persistent decoration (specs/ux-script.
   });
 
   test("the decoration survives the emit-view's own regeneration by re-resolving against the fresh text", async ({ page }) => {
+    // The highlight fades 5s after the jump (its own test, below) and a regen does not restart that clock, so on a
+    // slow machine it faded before the steps here were done. Hold off that one timer; this test is about the regen.
+    await page.evaluate(() => {
+      const original = window.setTimeout;
+      window.setTimeout = ((handler: TimerHandler, ms?: number, ...args: unknown[]) => original(handler, ms === 5000 ? 60_000 : ms, ...args)) as typeof window.setTimeout;
+    });
     await jumpToPointerRow(page);
     await assertDecorationVisible(page);
 
