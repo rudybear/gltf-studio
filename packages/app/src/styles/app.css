@@ -2143,6 +2143,20 @@ body.testid-mode [data-testid] {
   gap: 4px;
   flex: 0 0 auto;
 }
+/* UX-135: the starter list under the saved projects, scrolling with them. */
+.pm-starters h4 {
+  margin: 14px 0 2px;
+  font-size: 12.5px;
+}
+.pm-starters-note {
+  margin: 0 0 8px;
+  font-size: 10.5px;
+  color: var(--text-dim);
+}
+.pm-starter-preview {
+  flex: 0 0 auto;
+  line-height: 0;
+}
 .pm-confirm-overlay {
   z-index: 600;
 }

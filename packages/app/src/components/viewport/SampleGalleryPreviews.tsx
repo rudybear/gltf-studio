@@ -1,3 +1,5 @@
+import type { SampleDescriptor } from "../../lib/starters.js";
+
 /**
  * Small stylized SVG preview icons for the empty-project starter gallery
  * (specs/ux-shell.md UX-120, supersedes UX-119, Viewport.tsx). Inline SVG
@@ -9,6 +11,12 @@
  */
 
 const VIEWBOX = "0 0 96 64";
+
+/** The preview for one starter, wherever starters are listed (gallery, project manager). */
+export function StarterPreview({ starter }: { starter: SampleDescriptor["key"] }): JSX.Element {
+  const Preview = PREVIEWS[starter];
+  return <Preview />;
+}
 
 /**
  * UX-120: a minimal ground-plane grid with no scene content on it at all —
@@ -116,3 +124,11 @@ export function UnwrappedPreview(): JSX.Element {
     </svg>
   );
 }
+
+const PREVIEWS: Record<SampleDescriptor["key"], () => JSX.Element> = {
+  empty: EmptyScenePreview,
+  racer: RacerPreview,
+  champagne: ChampagnePreview,
+  gltf21: Gltf21Preview,
+  unwrapped: UnwrappedPreview
+};

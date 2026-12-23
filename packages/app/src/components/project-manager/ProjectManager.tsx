@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ProjectMeta } from "@gltf-studio/engine-api";
 import { useAppStore } from "../../store/app-store.js";
+import { loadStarter, SAMPLE_GALLERY, type SampleDescriptor } from "../../lib/starters.js";
+import { StarterPreview } from "../viewport/SampleGalleryPreviews";
 
 /** Formats an ISO timestamp as a short, locale-aware "updated" label — no relative-time library pulled in just for this. */
 function formatUpdatedAt(iso: string): string {
@@ -40,6 +42,7 @@ export function ProjectManager(): JSX.Element | null {
   const renameProject = useAppStore((s) => s.renameProject);
   const duplicateProject = useAppStore((s) => s.duplicateProject);
   const deleteProject = useAppStore((s) => s.deleteProject);
+  const playLocked = useAppStore((s) => s.playState !== "stopped" || s.playStarting);
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -67,6 +70,12 @@ export function ProjectManager(): JSX.Element | null {
     const name = renameValue.trim();
     setRenamingId(null);
     if (name) void renameProject(id, name);
+  }
+
+  /** UX-135: the gallery card's own Load, then close -- the same shape as Open/New project. */
+  async function onLoadStarter(starter: SampleDescriptor): Promise<void> {
+    await loadStarter(starter);
+    closeProjectManager();
   }
 
   const confirmTarget = confirmDeleteId ? (projects.find((p) => p.id === confirmDeleteId) ?? null) : null;
@@ -181,6 +190,36 @@ export function ProjectManager(): JSX.Element | null {
               ))}
             </ul>
           )}
+
+          <section className="pm-starters" data-testid="project-manager.starters">
+            <h4>Starter projects</h4>
+            <p className="pm-starters-note">
+              {playLocked ? "Stop playback to load a starter." : "Each loads as a new project; your saved projects are kept."}
+            </p>
+            <ul className="pm-list">
+              {SAMPLE_GALLERY.map((starter) => (
+                <li key={starter.key} className="pm-row" data-testid={`project-manager.starters.card.${starter.key}`}>
+                  <div className="pm-starter-preview" data-testid={`project-manager.starters.card.${starter.key}.preview`}>
+                    <StarterPreview starter={starter.key} />
+                  </div>
+                  <div className="pm-row-info">
+                    <span className="pm-row-name">{starter.label}</span>
+                    <span className="pm-row-updated">{starter.description}</span>
+                  </div>
+                  <div className="pm-row-actions">
+                    <button
+                      className="btn small"
+                      data-testid={`project-manager.starters.card.${starter.key}.load`}
+                      disabled={playLocked}
+                      onClick={() => void onLoadStarter(starter)}
+                    >
+                      Load
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
       </div>
 
